@@ -20,6 +20,7 @@ jobs:
         working-directory: apps/studio
       - run: make check
       - run: make test
+      - run: python3 benchmarks/run.py --quick --bin target/debug/metabiblos --out -
   windows:
     runs-on: windows-latest
     steps:
@@ -33,6 +34,7 @@ jobs:
       - run: npm ci
         working-directory: apps/studio
       - run: cargo test --workspace
+      - run: python benchmarks/run.py --quick --bin target/debug/metabiblos.exe --out -
       - run: npm run test
         working-directory: apps/studio
   e2e:

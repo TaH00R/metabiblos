@@ -17,6 +17,8 @@ Measured 2026-12-31 on Linux 7.4, 12 CPUs, Rust 1.100.1, Node 26.15.
 
 ## Measurements
 
+Current speed and memory are in [BENCHMARKS](BENCHMARKS.md), which `make bench` rewrites. The tables here are earlier runs.
+
 | What | Result | Target |
 |---|---|---|
 | 100-page generated text PDF to HTML | 0.07 s, 13 MiB peak | 10 s, 512 MiB |

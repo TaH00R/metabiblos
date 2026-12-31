@@ -13,7 +13,7 @@ make check      # formatting, clippy, types, lint
 make test       # Rust and Studio unit and integration tests
 make e2e        # browser tests: Studio in Chromium, exports in Chromium and Firefox
 make audit      # npm audit and cargo deny (needs cargo-deny)
-make bench      # release build, conversion and search timings
+make bench      # release build, then write docs/BENCHMARKS.md
 make broken-pdfs  # import 1,136 awkward PDFs and damaged copies (downloads 155 MB once)
 make fixtures   # regenerate the binary fixtures
 make golden     # accept new golden files; review the diff before committing
@@ -46,6 +46,13 @@ npm --prefix apps/studio run test
 
 # browser tests: build the Studio and `cargo build` first
 npm --prefix apps/studio run e2e
+```
+
+```powershell
+# benchmarks: rewrites docs/BENCHMARKS.md
+cargo build --release
+python benchmarks/run.py
+python benchmarks/run.py --books C:\path\to\books   # with your own books, without naming them
 ```
 
 Files are checked out with LF line endings on every system (`.gitattributes`). If yours still have CRLF, exported books are broken and golden tests fail; make a fresh clone.

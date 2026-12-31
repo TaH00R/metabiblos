@@ -52,6 +52,8 @@ Anything left out is listed as a warning, on the command line and beside the tex
 
 **Output:** a single HTML file, or a ZIP with one page per chapter. Both include contents, search, text settings and ten themes: Paper, Midnight, Academic, Terminal, Sepia, Minimal, Textbook, Slate, Rose and Contrast. Colors, fonts, spacing, alignment, headings, pictures, title page and navigation can be changed, and long books can be read one chapter at a time.
 
+**Speed:** see [BENCHMARKS](docs/BENCHMARKS.md), measured by `make bench`.
+
 ## Privacy and safety
 
 - Nothing is sent anywhere: no telemetry and no remote images.

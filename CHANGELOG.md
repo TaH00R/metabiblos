@@ -12,6 +12,7 @@ Follows Keep a Changelog-style sections; dates are used only for releases.
 - Command line: `import`, `validate`, `inspect`, `export`, `convert`, `themes`, `serve`.
 - Local server and browser Studio: block editor, undo and redo, theme editor with live preview, download.
 - Project folders for the command line.
+- Benchmarks that write their results to `docs/BENCHMARKS.md`, on Linux, macOS and Windows.
 - Product scope, architecture, security and testing documents.
 
 - Pictures, diagrams, display formulas, ruled tables, footnotes, numbered lists, bold, italic, superscript and subscript from PDF, with links for "Figure 3.1", "equation (4.2)" and similar.

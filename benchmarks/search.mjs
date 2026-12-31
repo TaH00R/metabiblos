@@ -4,7 +4,9 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 const { chromium } = createRequire(new URL("../apps/studio/package.json", import.meta.url))("@playwright/test");
-const browser = await chromium.launch();
+// Another Chromium can be named where the test one is not installed.
+const executablePath = process.env.METABIBLOS_CHROMIUM;
+const browser = await chromium.launch(executablePath ? { executablePath } : {});
 const page = await browser.newPage();
 const start = performance.now();
 await page.goto(pathToFileURL(resolve(process.argv[2])).href);
