@@ -1,0 +1,25 @@
+[package]
+name = "metabiblos-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "metabiblos"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+clap.workspace = true
+metabiblos-core.workspace = true
+metabiblos-model.workspace = true
+metabiblos-parsers.workspace = true
+metabiblos-renderer.workspace = true
+metabiblos-server.workspace = true
+metabiblos-storage.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true

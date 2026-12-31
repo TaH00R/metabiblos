@@ -1,0 +1,170 @@
+use metabiblos_model::*;
+use metabiblos_parsers::*;
+
+fn run(name: &str) -> Result<ParseOutput, ParseError> {
+    let path = format!("{}/../../fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+    let bytes = std::fs::read(path).unwrap();
+    let request = ParseRequest { bytes: &bytes, filename: name, limits: Limits::default(), resolver: None };
+    parse(&request, &mut |_, _| {})
+}
+
+fn markdown(text: &str) -> ParseOutput {
+    let request =
+        ParseRequest { bytes: text.as_bytes(), filename: "t.md", limits: Limits::default(), resolver: None };
+    parse(&request, &mut |_, _| {}).unwrap()
+}
+
+/// Compares the whole semantic document, IDs aside, with a reviewed file.
+fn golden(name: &str) {
+    let book = normalize_ids(&run(name).unwrap().book);
+    let current = serde_json::to_string_pretty(&book).unwrap() + "\n";
+    let path = format!("{}/../../fixtures/golden/{name}.json", env!("CARGO_MANIFEST_DIR"));
+    if std::env::var_os("UPDATE_GOLDEN").is_some() {
+        std::fs::create_dir_all(std::path::Path::new(&path).parent().unwrap()).unwrap();
+        std::fs::write(&path, &current).unwrap();
+    }
+    assert!(std::fs::read_to_string(&path).unwrap() == current, "{name} differs from {path}");
+}
+
+#[test]
+fn golden_markdown() {
+    golden("sample.md");
+}
+#[test]
+fn golden_text() {
+    golden("sample.txt");
+}
+#[test]
+fn golden_epub() {
+    golden("sample.epub");
+}
+#[test]
+fn golden_pdf() {
+    golden("sample.pdf");
+}
+
+fn codes(book: &Book) -> Vec<&str> {
+    book.diagnostics.iter().map(|d| d.code.as_str()).collect()
+}
+
+#[test]
+fn rejects_bad_inputs_with_specific_codes() {
+    for (name, code) in [
+        ("bad-traversal.epub", "UNSAFE_ARCHIVE"),
+        ("bad-duplicate.epub", "UNSAFE_ARCHIVE"),
+        ("bad-symlink.epub", "UNSAFE_ARCHIVE"),
+        ("bad-bomb.epub", "ARCHIVE_LIMIT"),
+        ("bad-drm.epub", "UNSUPPORTED_ENCRYPTED_INPUT"),
+        ("bad-truncated.epub", "MALFORMED_EPUB"),
+        ("bad-encrypted.pdf", "UNSUPPORTED_ENCRYPTED_INPUT"),
+        ("bad-truncated.pdf", "MALFORMED_PDF"),
+        ("scan-only.pdf", "OCR_REQUIRED"),
+    ] {
+        assert_eq!(run(name).unwrap_err().code, code, "{name}");
+    }
+}
+
+#[test]
+fn missing_chapter_is_reported_not_hidden() {
+    let out = run("bad-missing-chapter.epub").unwrap();
+    assert!(codes(&out.book).contains(&"SPINE_ITEM_MISSING"));
+}
+
+#[test]
+fn hostile_epub_is_reduced_to_inert_content() {
+    let out = run("hostile.epub").unwrap();
+    let json = serde_json::to_string(&out.book).unwrap();
+    assert!(!json.contains("javascript:") && !json.contains("file:///") && !json.contains("root:"));
+    assert!(json.contains("Safe text </script><img src=x"), "literal text is kept as text");
+    let codes = codes(&out.book);
+    for code in
+        ["LINKS_DROPPED", "UNSUPPORTED_ELEMENT", "SVG_SKIPPED", "REMOTE_IMAGE_SKIPPED", "IMAGE_TOO_LARGE"]
+    {
+        assert!(codes.contains(&code), "{code} missing from {codes:?}");
+    }
+}
+
+#[test]
+fn markdown_byte_ranges_point_at_the_source() {
+    let text = "\u{feff}# T\n\nhéllo *wörld*\n";
+    let out = markdown(text);
+    let block = &out.book.chapters[0].blocks[0];
+    let [a, b] = block.provenance[0].byte_range.unwrap();
+    assert_eq!(text[a as usize..b as usize].trim(), "héllo *wörld*");
+}
+
+#[test]
+fn markdown_edge_cases_keep_text() {
+    let out = markdown(
+        "No heading here.\n\n[gone](#nowhere) ![alt](pic.png)\n\nline  \nbreak <b>x</b>\n\n- [ ] task\n- a\n\n  b\n",
+    );
+    let text: String = {
+        let mut t = String::new();
+        walk_blocks(&out.book.chapters[0].blocks, &mut |b| t += &(own_text(b) + "|"));
+        t
+    };
+    assert_eq!(text, "No heading here.|gone alt|line break x||[ ] task|a|b|");
+    for code in ["LINKS_DROPPED", "IMAGE_MISSING", "INLINE_HTML_IGNORED"] {
+        assert!(codes(&out.book).contains(&code), "{code}");
+    }
+}
+
+#[test]
+fn mixed_text_and_image_keeps_order() {
+    let md =
+        std::fs::read_to_string(format!("{}/../../fixtures/sample.md", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let start = md.find("data:image").unwrap();
+    let uri = &md[start..start + md[start..].find(' ').unwrap()];
+    let out = markdown(&format!("before ![pic]({uri}) after **x ![in]({uri})**\n"));
+    let kinds: Vec<String> = out.book.chapters[0].blocks.iter().map(own_text).collect();
+    assert_eq!(kinds, ["before", "pic", "after x", "in"]);
+    assert_eq!(out.assets.len(), 1, "identical images are stored once");
+}
+
+#[test]
+fn deep_nesting_is_bounded() {
+    let quotes = ">".repeat(5_000) + " x";
+    let request = ParseRequest {
+        bytes: quotes.as_bytes(),
+        filename: "t.md",
+        limits: Limits::default(),
+        resolver: None,
+    };
+    assert_eq!(parse(&request, &mut |_, _| {}).unwrap_err().code, "NESTING_LIMIT");
+    let html = format!("{}deep{}\n", "<div><em>".repeat(3_000), "</em></div>".repeat(3_000));
+    let out = markdown(&html);
+    assert!(serde_json::to_string(&out.book).unwrap().contains("deep"));
+    let lists = format!("{}deep\n", "<ul><li>".repeat(200));
+    assert!(serde_json::to_string(&markdown(&lists).book).unwrap().contains("deep"));
+}
+
+#[test]
+fn irregular_tables_are_squared_with_a_warning() {
+    let out = markdown("<table><tr><td>a</td><td>b</td></tr><tr><td colspan=9>c</td></tr></table>\n");
+    assert!(codes(&out.book).contains(&"TABLE_SIMPLIFIED"));
+}
+
+#[test]
+fn unsupported_empty_and_non_utf8() {
+    for (bytes, name, code) in [
+        (&b""[..], "a.md", "EMPTY_INPUT"),
+        (b"\xff\xfe\xfa", "a.txt", "INVALID_ENCODING"),
+        (b"hello", "a.docx", "UNSUPPORTED_FORMAT"),
+        (b"plain", "a.epub", "MALFORMED_EPUB"),
+        (b"   \n\n", "a.txt", "NO_CONTENT"),
+    ] {
+        let request = ParseRequest { bytes, filename: name, limits: Limits::default(), resolver: None };
+        assert_eq!(parse(&request, &mut |_, _| {}).unwrap_err().code, code, "{name}");
+    }
+}
+
+#[test]
+fn pdf_bullets_and_lone_title() {
+    let book = run("untitled.pdf").unwrap().book;
+    assert_eq!(book.metadata.title, "The Keeper");
+    let titles: Vec<&str> = book.chapters.iter().map(|c| c.title.as_str()).collect();
+    assert_eq!(titles, ["Winter", "Summer"]);
+    let BlockKind::List { items, .. } = &book.chapters[0].blocks[1].kind else { panic!("expected a list") };
+    let text: Vec<String> = items.iter().map(|i| own_text(&i.blocks[0])).collect();
+    assert_eq!(text, ["Trim the wick", "Clean the glass and dry it"]);
+}

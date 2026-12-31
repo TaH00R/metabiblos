@@ -1,0 +1,38 @@
+# Decisions
+
+All accepted 2026-12-31 for the 0.2 milestone. Each says what would make us look again.
+
+## 1. The document schema comes from the Rust types
+`schemas/mdm.schema.json` is generated and checked by a test, so it cannot drift. The Studio's TypeScript types are written by hand and tested against documents the Rust converters produced.
+**Revisit** when a third client needs types.
+
+## 2. PDF text through `pdf-extract`
+Pure Rust, MIT, and gives character positions, which headings and provenance need. PDFium is stronger but means shipping a native binary per platform. The library panics on some damaged files, so each page is caught separately, inside the worker process.
+**Revisit** for images, tables or a corpus where text coverage is poor.
+
+## 3. Imported markup is converted by whitelist, never sanitized and passed on
+HTML becomes MDM blocks and nothing else, so there is no raw markup in the model to clean later. The renderer escapes all text. Exports carry a content security policy: a single file allows only the built-in script, by hash, and a site allows only its own files. Previews run in a sandboxed frame with its own origin.
+**Cost:** publisher styling and SVG are lost.
+
+## 4. Parsing runs in a subprocess
+The program starts itself as a worker with limits on memory (512 MiB), CPU and wall time (60 s), and file size, and drops network access where the kernel allows it. Limits are enforced on Linux only. Elsewhere the timeout and process isolation still apply.
+**Revisit** before any hosted use, which needs container isolation.
+
+## 5. One ProseMirror instance per text block
+The MDM document stays the source of truth, and ProseMirror edits only a run of inline text. Round trips are tested on every fixture. A single whole-document editor (such as Tiptap) would need its own schema for tables, figures and provenance, and its undo would compete with ours.
+**Cost:** a selection cannot span blocks. Long chapters load 150 blocks at a time.
+
+## 6. `manifest.json` is the only commit point
+A project directory holds immutable files (`source/`, `assets/`, `documents/<hash>.json`, `revisions/<id>.json`) and a manifest replaced by atomic rename. A crash leaves the old revision current. This replaces the `document.json` and journal in the architecture sketch, which would need two files to change together. SQLite is only an index, rebuilt from the directories on start.
+The last 50 revisions and the original import are kept.
+
+## 7. Themes are typed tokens, without custom CSS
+Every value is a checked color, a number in range, or a named choice, so a theme cannot inject anything. Text colors under 4.5:1 contrast are refused. Fonts are system stacks: nothing to license or download, but the look varies by system.
+**Revisit** when themes can be shared.
+
+## 8. Reader search without an index library
+The reader scans normalized text and ranks by word starts and phrases. On a 100,000-word book it takes about 3 ms, so an inverted index would only add size.
+**Revisit** for libraries of many books.
+
+## 9. License: open
+Nothing has been chosen. Dependencies are limited to licenses compatible with the proposed AGPL-3.0-or-later (see `deny.toml`).

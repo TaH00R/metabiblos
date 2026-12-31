@@ -1,0 +1,315 @@
+{
+  "schemaVersion": "0.1.0",
+  "id": "id-0",
+  "metadata": {
+    "title": "Field Notes",
+    "language": "",
+    "authors": [
+      "Metabiblos Contributors"
+    ]
+  },
+  "sources": [
+    {
+      "id": "id-1",
+      "kind": "pdf",
+      "sha256": "8b0155f5e4527768dce1b244e463ff0b488d2565c08414e234f559296df1dc8e",
+      "filename": "sample.pdf",
+      "size": 3246
+    }
+  ],
+  "chapters": [
+    {
+      "id": "id-2",
+      "title": "The First Light",
+      "blocks": [
+        {
+          "id": "id-3",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "A lighthouse is a promise made in stone. The keepers wrote every evening in a ledger, and each entry records the weather, the reconstruction of the lamp and the ships that passed."
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 1,
+              "bbox": [
+                0.1176,
+                0.1606,
+                0.6531,
+                0.2113
+              ],
+              "method": "layout"
+            }
+          ]
+        },
+        {
+          "id": "id-4",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "Second paragraph (with parentheses) stands alone."
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 1,
+              "bbox": [
+                0.1176,
+                0.2273,
+                0.5303,
+                0.2419
+              ],
+              "method": "layout"
+            }
+          ]
+        },
+        {
+          "id": "id-5",
+          "type": "heading",
+          "level": 2,
+          "inlines": [
+            {
+              "type": "text",
+              "value": "Lamp Oil"
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 1,
+              "bbox": [
+                0.1176,
+                0.2548,
+                0.2092,
+                0.2734
+              ],
+              "method": "layout"
+            }
+          ]
+        },
+        {
+          "id": "id-6",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "Oil was measured twice a day and the total was carried over to the next page without a full stop in between."
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 1,
+              "bbox": [
+                0.1176,
+                0.2967,
+                0.6471,
+                0.3113
+              ],
+              "method": "layout"
+            },
+            {
+              "sourceId": "id-1",
+              "page": 2,
+              "bbox": [
+                0.1176,
+                0.1051,
+                0.4374,
+                0.1196
+              ],
+              "method": "layout"
+            }
+          ]
+        }
+      ],
+      "provenance": [
+        {
+          "sourceId": "id-1",
+          "page": 1,
+          "bbox": [
+            0.1176,
+            0.096,
+            0.3265,
+            0.1225
+          ],
+          "method": "layout"
+        }
+      ]
+    },
+    {
+      "id": "id-7",
+      "title": "The Second Light",
+      "blocks": [
+        {
+          "id": "id-8",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "Later towers used electricity."
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 2,
+              "bbox": [
+                0.1176,
+                0.1912,
+                0.3454,
+                0.2057
+              ],
+              "method": "layout"
+            }
+          ]
+        },
+        {
+          "id": "id-9",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "A two-column table follows."
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 3,
+              "bbox": [
+                0.1176,
+                0.1051,
+                0.3354,
+                0.1196
+              ],
+              "method": "layout"
+            }
+          ]
+        },
+        {
+          "id": "id-10",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "Tower"
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 3,
+              "bbox": [
+                0.1176,
+                0.3576,
+                0.1676,
+                0.3722
+              ],
+              "method": "layout"
+            }
+          ]
+        },
+        {
+          "id": "id-11",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "Height"
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 3,
+              "bbox": [
+                0.4902,
+                0.3576,
+                0.5421,
+                0.3722
+              ],
+              "method": "layout"
+            }
+          ]
+        },
+        {
+          "id": "id-12",
+          "type": "pageFallback",
+          "page": 4,
+          "reason": "This page has no text layer and needs OCR.",
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 4,
+              "method": "native"
+            }
+          ]
+        }
+      ],
+      "provenance": [
+        {
+          "sourceId": "id-1",
+          "page": 2,
+          "bbox": [
+            0.1176,
+            0.1265,
+            0.3738,
+            0.153
+          ],
+          "method": "layout"
+        }
+      ]
+    }
+  ],
+  "assets": [],
+  "diagnostics": [
+    {
+      "code": "PDF_BASIC_EXTRACTION",
+      "severity": "info",
+      "message": "PDF stores positioned letters, not structure. Headings, paragraphs and reading order were inferred from layout.",
+      "suggestion": "Compare the result with the original pages.",
+      "sourceId": "id-1"
+    },
+    {
+      "code": "PDF_RUNNING_TEXT_REMOVED",
+      "severity": "info",
+      "message": "6 repeated header, footer or page-number line(s) were left out: \"1\", \"2\", \"3\" and 1 more.",
+      "sourceId": "id-1"
+    },
+    {
+      "code": "PDF_LAYOUT_UNCERTAIN",
+      "severity": "warning",
+      "message": "Columns, tables or out-of-order text on page 3: reading order may be wrong.",
+      "suggestion": "Check these pages against the source.",
+      "sourceId": "id-1"
+    },
+    {
+      "code": "PDF_IMAGES_OMITTED",
+      "severity": "warning",
+      "message": "Pictures on pages 3, 4 were not extracted.",
+      "suggestion": "PDF image extraction is not supported yet.",
+      "sourceId": "id-1"
+    },
+    {
+      "code": "OCR_REQUIRED",
+      "severity": "warning",
+      "message": "No text layer on page 4. A placeholder marks each page.",
+      "suggestion": "Text recognition (OCR) is not available yet.",
+      "sourceId": "id-1"
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "schemaVersion": "0.1.0",
+  "id": "id-0",
+  "metadata": {
+    "title": "sample",
+    "language": "",
+    "authors": []
+  },
+  "sources": [
+    {
+      "id": "id-1",
+      "kind": "text",
+      "sha256": "c5e0a1c4940a0e9315eec658e5457ba8b4610af1f06e1089f2f7b7a2241cc1e8",
+      "filename": "sample.txt",
+      "size": 90
+    }
+  ],
+  "chapters": [
+    {
+      "id": "id-2",
+      "title": "Chapter 1",
+      "blocks": [
+        {
+          "id": "id-3",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "It was a plain afternoon."
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "byteRange": [
+                11,
+                37
+              ],
+              "method": "native"
+            }
+          ]
+        },
+        {
+          "id": "id-4",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "Nothing <b>happened</b>."
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "byteRange": [
+                38,
+                63
+              ],
+              "method": "native"
+            }
+          ]
+        }
+      ],
+      "provenance": [
+        {
+          "sourceId": "id-1",
+          "byteRange": [
+            0,
+            10
+          ],
+          "method": "native"
+        }
+      ]
+    },
+    {
+      "id": "id-5",
+      "title": "Chapter Two",
+      "blocks": [
+        {
+          "id": "id-6",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "Then it did."
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "byteRange": [
+                77,
+                90
+              ],
+              "method": "native"
+            }
+          ]
+        }
+      ],
+      "provenance": [
+        {
+          "sourceId": "id-1",
+          "byteRange": [
+            64,
+            76
+          ],
+          "method": "native"
+        }
+      ]
+    }
+  ],
+  "assets": [],
+  "diagnostics": [
+    {
+      "code": "PLAIN_TEXT_STRUCTURE",
+      "severity": "info",
+      "message": "Plain text has no markup, so line breaks inside paragraphs were joined and only \"Chapter N\" style lines became chapters.",
+      "suggestion": "Use Markdown to keep headings, verse or lists.",
+      "sourceId": "id-1"
+    }
+  ]
+}

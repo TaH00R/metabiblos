@@ -1,0 +1,87 @@
+*{box-sizing:border-box}
+html{font-size:100%;scroll-padding-top:4rem;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--body);font-size:calc(var(--size)*var(--zoom,1));line-height:calc(var(--leading) + var(--lead-add,0))}
+a{color:var(--accent);text-underline-offset:.15em}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+main:focus,.chapter-title:focus{outline:none}
+[hidden]{display:none!important}
+.skip{position:fixed;left:1rem;top:-6rem;z-index:30;background:var(--bg);padding:.6rem 1rem;border:2px solid var(--accent)}
+.skip:focus{top:.5rem}
+.bar{position:sticky;top:0;z-index:20;display:flex;gap:.5rem;align-items:center;padding:.4rem 1rem;background:var(--bg);border-bottom:1px solid var(--border);font:1rem/1.4 var(--heading)}
+.bar-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;color:var(--muted);font-size:.9rem}
+button{font:inherit;color:var(--text);background:none;border:1px solid var(--border);border-radius:.25rem;padding:.3rem .75rem;min-height:2.25rem;cursor:pointer}
+.bar button{font-size:.9rem}
+button:hover,button[aria-expanded=true]{border-color:var(--accent)}
+.panel{position:fixed;top:3.4rem;right:1rem;z-index:20;width:min(26rem,calc(100vw - 2rem));max-height:calc(100vh - 5rem);overflow:auto;padding:1rem;background:var(--surface);border:1px solid var(--border);border-radius:.4rem;font:1rem/1.5 var(--heading)}
+.panel label{display:block;margin-bottom:.3rem}
+.panel input{width:100%;font:inherit;padding:.5rem;color:var(--text);background:var(--bg);border:1px solid var(--muted);border-radius:.25rem}
+.panel p{margin:.5rem 0;color:var(--muted);font-size:.9rem}
+#results{list-style:none;margin:0;padding:0}
+#results a{display:block;padding:.6rem .25rem;border-top:1px solid var(--border);color:var(--text);text-decoration:none}
+#results a:hover{background:var(--bg)}
+#results small{display:block;color:var(--accent)}
+mark{background:none;color:inherit;font-weight:700;text-decoration:underline}
+.setting{display:flex;gap:.5rem;align-items:center;margin-bottom:.6rem}
+.setting span{flex:1}
+.layout{display:block}
+#toc{position:fixed;inset:0 auto 0 0;z-index:25;width:min(20rem,88vw);padding:1rem;overflow:auto;background:var(--surface);border-right:1px solid var(--border);font:.95rem/1.45 var(--heading);visibility:hidden;transform:translateX(-100%);transition:transform .18s,visibility .18s}
+/* Visible at once, so that focus can move in while it slides. */
+.toc-open #toc{visibility:visible;transform:none;transition:transform .18s}
+#toc ol{list-style:none;margin:0;padding:0}
+#toc ol ol{padding-inline-start:1rem;font-size:.92em}
+#toc a{display:block;padding:.35rem .5rem;color:var(--text);text-decoration:none;border-inline-start:3px solid transparent;overflow-wrap:anywhere}
+#toc a:hover{text-decoration:underline}
+#toc a[aria-current]{border-color:var(--accent);color:var(--accent)}
+main{max-width:calc(var(--measure) + 2.5rem);margin:0 auto;padding:2rem 1.25rem 6rem;overflow-wrap:break-word}
+h1,h2,h3,h4,h5,h6{font-family:var(--heading);line-height:1.25;margin:2em 0 .6em;text-wrap:balance}
+h1{font-size:1.9em}h2{font-size:1.6em}h3{font-size:1.3em}h4{font-size:1.1em}h5,h6{font-size:1em}
+.chapter{margin-bottom:5rem}
+.chapter-title{margin-top:1.5rem;font-size:1.9em}
+.title-page{margin:3rem 0 5rem}
+.title-page h1{font-size:clamp(2em,7vw,3em);margin:0 0 .4em}
+.authors{font-size:1.15em}.rights{color:var(--muted);font-size:.85em}
+p{margin:0 0 1em}
+.p-indented .chapter>p{margin:0}
+.p-indented .chapter>p+p{text-indent:1.5em}
+.p-indented .chapter>:not(p){margin-top:1.4em;margin-bottom:1.4em}
+.h-centered .chapter-title,.h-centered .title-page{text-align:center}
+.h-ruled .chapter-title{border-bottom:3px double var(--border);padding-bottom:.4em}
+.h-ruled h2:not(.chapter-title),.h-ruled h3{border-bottom:1px solid var(--border);padding-bottom:.2em}
+.h-prompt main :is(h1,h2,h3)::before{content:"> ";content:"> "/"";color:var(--accent)}
+.h-caps .chapter-title{text-transform:uppercase;letter-spacing:.12em;font-size:1.4em;font-weight:400;text-align:center}
+blockquote{margin:1.5em 0;padding-inline-start:1.2em;border-inline-start:3px solid var(--accent)}
+li>p{margin:.2em 0}
+ul,ol{padding-inline-start:1.6em}
+code,pre{font-family:var(--code);font-size:.88em}
+:not(pre)>code{background:var(--code-bg);color:var(--code-text);padding:.1em .3em;border-radius:.2em;overflow-wrap:anywhere}
+pre,.equation{overflow-x:auto;padding:1em;background:var(--code-bg);color:var(--code-text);border:1px solid var(--border);border-radius:.3em;line-height:1.5;margin:1.4em 0}
+.equation{text-align:center}
+.equation code{background:none;white-space:pre}
+.table{overflow-x:auto;margin:1.5em 0}
+table{border-collapse:collapse;font-size:.92em}
+caption{text-align:start;color:var(--muted);padding-bottom:.4em}
+th,td{border:1px solid var(--border);padding:.45em .75em;text-align:start;vertical-align:top}
+th{background:var(--surface);font-family:var(--heading)}
+figure{margin:2em 0;text-align:center}
+img{max-width:100%;height:auto}
+figcaption{color:var(--muted);font-size:.88em;margin-top:.5em}
+hr{border:0;border-top:1px solid var(--border);margin:2.5em auto;width:40%}
+sup,sub{line-height:0}
+.noteref{text-decoration:none;padding:0 .15em}
+.footnotes{margin-top:3em;padding-top:1em;border-top:1px solid var(--border);font-size:.88em}
+.footnote{display:flex;gap:.75em;margin-bottom:.5em}
+.footnote>div{min-width:0}.footnote p{margin:0 0 .3em}
+.note-label{color:var(--accent);font-weight:700}
+.fallback{margin:1.5em 0;padding:1em;border:2px dashed var(--muted)}
+.pager{display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between;border-top:1px solid var(--border);padding-top:1rem}
+.pager span{display:block;color:var(--muted);font-size:.8em}
+.pager [rel=next]{margin-inline-start:auto;text-align:end}
+:target{scroll-margin-top:4rem}
+.found{background:var(--surface);outline:2px solid var(--accent);outline-offset:.3em}
+@media(min-width:64rem){
+.nav-sidebar .layout{display:grid;grid-template-columns:17rem minmax(0,1fr)}
+.nav-sidebar #toc{position:sticky;top:3.1rem;height:calc(100vh - 3.1rem);width:auto;visibility:visible;transform:none;z-index:1}
+.nav-sidebar #toc-toggle{display:none}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@media print{.bar,#toc,.panel,.pager,.skip{display:none!important}.layout{display:block!important}}
