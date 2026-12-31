@@ -1,0 +1,7 @@
+# The reader's script and style are hashed for the content security policy, and browsers hash them with
+# LF line endings. With CRLF, exported books would lose both.
+* text=auto eol=lf
+*.pdf binary
+*.epub binary
+*.png binary
+*.zip binary
