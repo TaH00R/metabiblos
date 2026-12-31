@@ -8,7 +8,7 @@ use std::{
 };
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use metabiblos_core::{FailureKind, ImportOptions, WORKER_ARG, import, read_image, worker_main};
+use metabiblos_core::{FailureKind, ImportOptions, Pictures, WORKER_ARG, import, worker_main};
 use metabiblos_model::{Book, Severity, new_id, walk_blocks};
 use metabiblos_renderer::{AssetReader, Format, Theme, export, theme, themes};
 use metabiblos_storage::{Project, StoreError};
@@ -189,7 +189,9 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::Convert { file, output, limits } => {
             find_theme(&output)?;
             let (temp, book) = convert(&file, &limits)?;
-            write_book(&book, &default_theme()?, &output, &|a| read_image(temp.path(), a))
+            let pictures = Pictures::new(temp.path(), &book);
+            let read = pictures.open().map_err(|e| Failure(PROCESSING, e.to_string()))?;
+            write_book(&book, &default_theme()?, &output, &read)
         }
         Command::Themes => {
             for theme in themes() {
@@ -229,7 +231,9 @@ fn convert(file: &Path, limits: &LimitArgs) -> Result<(tempfile::TempDir, Book),
 
 fn import_to(file: &Path, target: &Path, limits: &LimitArgs) -> Result<Book, Failure> {
     let (temp, book) = convert(file, limits)?;
-    Project::create(target, &book, temp.path(), file, default_theme()?)?;
+    let pictures = Pictures::new(temp.path(), &book);
+    let read = pictures.open().map_err(|e| Failure(PROCESSING, e.to_string()))?;
+    Project::create(target, &book, &read, file, default_theme()?)?;
     Ok(book)
 }
 

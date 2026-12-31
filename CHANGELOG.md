@@ -24,6 +24,7 @@ Follows Keep a Changelog-style sections; dates are used only for releases.
 - The Studio is a converter without a library. Books stay open until it stops, and then nothing is kept. Download what you want to keep.
 - PDF import is about twice as fast: text is read on up to four threads, and parsed fonts and glyphs are reused between pages.
 - `convert` no longer writes a temporary project to disk.
+- The converter hands over all pictures in one file instead of one file each, which was slow on Windows.
 - Document model: an equation may carry a picture (`assetId`) with a text version (`alt`), and a chapter may begin a part (`part`). Older documents stay valid.
 - Import may use up to 1 GiB of memory (was 512 MiB), because pages are now drawn to cut out pictures.
 - Pages without text inside a book that has text are kept as pictures instead of a placeholder.

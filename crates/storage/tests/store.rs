@@ -8,6 +8,7 @@ use metabiblos_storage::*;
 struct Fixture {
     dir: tempfile::TempDir,
     book: Book,
+    pictures: Vec<(Asset, Vec<u8>)>,
     source: PathBuf,
 }
 
@@ -18,11 +19,7 @@ fn fixture() -> Fixture {
     let request =
         ParseRequest { bytes: &bytes, filename: "sample.epub", limits: Limits::default(), resolver: None };
     let out = parse(&request, &mut |_, _| {}).unwrap();
-    std::fs::create_dir_all(dir.path().join("out/assets")).unwrap();
-    for (asset, bytes) in &out.assets {
-        std::fs::write(dir.path().join("out").join(&asset.path), bytes).unwrap();
-    }
-    Fixture { book: out.book, source, dir }
+    Fixture { book: out.book, pictures: out.assets, source, dir }
 }
 
 impl Fixture {
@@ -31,7 +28,10 @@ impl Fixture {
         Project::create(
             &self.dir.path().join("p.mbb"),
             &self.book,
-            &self.dir.path().join("out"),
+            &|asset| {
+                let found = self.pictures.iter().find(|(a, _)| a.id == asset.id);
+                Ok(found.ok_or(std::io::ErrorKind::NotFound)?.1.clone())
+            },
             &self.source,
             paper,
         )
@@ -53,11 +53,10 @@ fn a_project_reads_back_what_was_imported() {
 
 #[test]
 fn a_failed_import_leaves_nothing() {
-    let f = fixture();
-    std::fs::remove_dir_all(f.dir.path().join("out/assets")).unwrap();
+    let mut f = fixture();
+    f.pictures.clear();
     assert!(f.create().is_err());
-    let left: Vec<_> = std::fs::read_dir(f.dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
-    assert_eq!(left, ["out"]);
+    assert_eq!(std::fs::read_dir(f.dir.path()).unwrap().count(), 0);
 }
 
 #[test]

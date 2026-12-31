@@ -206,7 +206,7 @@ async fn put_theme(
 }
 
 fn image(open: &Open, asset: &Asset) -> ApiResult<Vec<u8>> {
-    open.read_asset(asset).map_err(ApiError::internal)
+    open.pictures.open().and_then(|read| read(asset)).map_err(ApiError::internal)
 }
 
 async fn asset(State(app): State<Shared>, Path((id, asset)): Path<(String, String)>) -> ApiResult {

@@ -8,7 +8,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use metabiblos_model::{Asset, Book, new_id, validate};
+use metabiblos_core::Pictures;
+use metabiblos_model::{Book, new_id, validate};
 use metabiblos_renderer::Theme;
 
 use crate::{
@@ -26,14 +27,9 @@ pub(crate) struct Open {
     pub revision: String,
     pub book: Arc<Book>,
     pub theme: Theme,
+    pub pictures: Arc<Pictures>,
     /// Holds the converter's output in `out`.
     dir: PathBuf,
-}
-
-impl Open {
-    pub fn read_asset(&self, asset: &Asset) -> std::io::Result<Vec<u8>> {
-        metabiblos_core::read_image(&self.dir.join("out"), asset)
-    }
 }
 
 #[derive(Default)]
@@ -83,9 +79,11 @@ impl Session {
         let mut books = lock(&self.books);
         books.uses += 1;
         let used = books.uses;
-        books
-            .open
-            .insert(book.id.clone(), (used, Open { revision: new_id(), book: Arc::new(book), theme, dir }));
+        let pictures = Arc::new(Pictures::new(&dir.join("out"), &book));
+        books.open.insert(
+            book.id.clone(),
+            (used, Open { revision: new_id(), book: Arc::new(book), theme, pictures, dir }),
+        );
         let mut closed = vec![];
         while books.open.len() > KEEP_BOOKS {
             let Some(oldest) = books.open.iter().min_by_key(|(_, b)| b.0).map(|(id, _)| id.clone()) else {

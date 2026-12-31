@@ -256,8 +256,8 @@ pub(crate) fn start_export(app: Shared, job: Job, request: ExportRequest) {
             return Err(canceled());
         }
         let theme = request.theme.as_ref().unwrap_or(&open.theme);
-        let bytes =
-            export(&open.book, theme, request.format, &|a| open.read_asset(a)).map_err(ApiError::from)?;
+        let read = open.pictures.open().map_err(ApiError::internal)?;
+        let bytes = export(&open.book, theme, request.format, &read).map_err(ApiError::from)?;
         app.jobs.update(&job.id, |j| (j.phase, j.progress) = ("write".into(), 0.9));
         let path = app.session.exports().join(format!("{}.{}", job.id, request.format.extension()));
         let partial = path.with_extension("partial");

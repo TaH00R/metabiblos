@@ -1,7 +1,10 @@
 //! Runs parsers in a disposable subprocess with hard limits, for both the CLI and the server.
 
 use std::{
-    io::{BufRead, BufReader, Write},
+    cell::RefCell,
+    collections::HashMap,
+    fs::File,
+    io::{BufRead, BufReader, BufWriter, ErrorKind, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
@@ -12,12 +15,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-use metabiblos_model::{Asset, Book, extension_for, validate};
+use metabiblos_model::{Asset, Book, validate};
 use metabiblos_parsers::{AssetResolver, Limits, ParseError, ParseRequest, parse};
 use serde::{Deserialize, Serialize};
 
 /// First argument that turns the `metabiblos` executable into a worker.
 pub const WORKER_ARG: &str = "__worker";
+
+const PICTURES: &str = "pictures.bin";
 
 #[derive(Debug, Clone)]
 pub struct ImportOptions {
@@ -65,7 +70,7 @@ enum Message {
     Done,
 }
 
-/// Converts `input` into `out/document.json` and `out/assets/`. `out` must exist and be empty.
+/// Converts `input` into `out/document.json` and the file behind [`Pictures`]. `out` must exist and be empty.
 /// Blocks until the worker finishes, fails, times out or `cancel` is set; the worker is always
 /// gone when this returns.
 pub fn import(
@@ -156,16 +161,43 @@ pub fn import(
     Ok(book)
 }
 
-/// Reads a picture that `import` wrote to `out`.
-pub fn read_image(out: &Path, asset: &Asset) -> std::io::Result<Vec<u8>> {
-    // Descriptors come from validated documents, but never trust a path with the filesystem.
-    let safe = extension_for(&asset.mime)
-        .is_some_and(|ext| asset.path == format!("assets/{}.{ext}", asset.sha256))
-        && asset.sha256.bytes().all(|b| b.is_ascii_hexdigit());
-    if !safe {
-        return Err(std::io::ErrorKind::InvalidInput.into());
+/// The pictures of one import. They share a single file, one after another in the order of the book's
+/// list: hundreds of small files are slow to write, read and delete, above all on Windows.
+pub struct Pictures {
+    file: PathBuf,
+    /// Start and length by asset path.
+    places: HashMap<String, (u64, u64)>,
+}
+
+impl Pictures {
+    /// Describes what `import` wrote to `out`.
+    pub fn new(out: &Path, book: &Book) -> Self {
+        let mut at = 0u64;
+        let mut places = HashMap::new();
+        for asset in &book.assets {
+            places.insert(asset.path.clone(), (at, asset.size));
+            at = at.saturating_add(asset.size);
+        }
+        Self { file: out.join(PICTURES), places }
     }
-    std::fs::read(out.join(&asset.path))
+
+    /// Opens the file once for any number of reads.
+    pub fn open(&self) -> std::io::Result<impl Fn(&Asset) -> std::io::Result<Vec<u8>> + '_> {
+        let file = RefCell::new(File::open(&self.file)?);
+        let length = file.borrow().metadata()?.len();
+        Ok(move |asset: &Asset| {
+            let (at, size) = *self.places.get(&asset.path).ok_or(ErrorKind::NotFound)?;
+            // Sizes come from the worker, which handled hostile input.
+            if at.saturating_add(size) > length {
+                return Err(ErrorKind::UnexpectedEof.into());
+            }
+            let mut file = file.borrow_mut();
+            file.seek(SeekFrom::Start(at))?;
+            let mut bytes = vec![0; size as usize];
+            file.read_exact(&mut bytes)?;
+            Ok(bytes)
+        })
+    }
 }
 
 struct DirectoryImages(PathBuf);
@@ -237,10 +269,11 @@ fn work(args: &[String]) -> Result<(), ParseError> {
         parse(&request, &mut |phase, fraction| say(&Message::Progress { phase: phase.into(), fraction }))?;
     let out = Path::new(out);
     let write = || -> std::io::Result<()> {
-        std::fs::create_dir_all(out.join("assets"))?;
-        for (asset, bytes) in &output.assets {
-            std::fs::write(out.join(&asset.path), bytes)?;
+        let mut pictures = BufWriter::new(File::create(out.join(PICTURES))?);
+        for (_, bytes) in &output.assets {
+            pictures.write_all(bytes)?;
         }
+        pictures.flush()?;
         std::fs::write(out.join("document.json"), serde_json::to_vec(&output.book)?)
     };
     write().map_err(|_| internal("The converted book could not be written to disk."))
@@ -258,7 +291,7 @@ fn restrict(memory: u64, seconds: u64) -> Result<(), ParseError> {
         set(Resource::As, memory)?;
         // Counted over all threads, so that using several does not shorten the time allowed.
         set(Resource::Cpu, seconds.saturating_mul(metabiblos_parsers::MAX_THREADS as u64))?;
-        set(Resource::Fsize, 300 << 20)?;
+        set(Resource::Fsize, 1 << 30)?;
         set(Resource::Core, 0)?;
         drop_network();
     }
@@ -275,4 +308,39 @@ fn drop_network() {
     use rustix::thread::{UnshareFlags, unshare_unsafe};
     // SAFETY: the worker is still single-threaded and holds no shared file-descriptor table.
     let _ = unsafe { unshare_unsafe(UnshareFlags::NEWUSER | UnshareFlags::NEWNET) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pictures_are_found_in_the_shared_file() {
+        let asset = |name: &str, size| Asset {
+            id: name.into(),
+            sha256: name.into(),
+            mime: "image/png".into(),
+            size,
+            path: name.into(),
+            width: None,
+            height: None,
+        };
+        let assets = vec![asset("a", 3), asset("b", 2), asset("lies about its size", u64::MAX)];
+        let book = Book {
+            schema_version: String::new(),
+            id: String::new(),
+            metadata: Default::default(),
+            sources: vec![],
+            chapters: vec![],
+            assets,
+            diagnostics: vec![],
+        };
+        let out = tempfile::tempdir().unwrap();
+        std::fs::write(out.path().join(PICTURES), b"onetwo").unwrap();
+        let pictures = Pictures::new(out.path(), &book);
+        let read = pictures.open().unwrap();
+        assert_eq!(read(&book.assets[1]).unwrap(), b"tw");
+        assert_eq!(read(&book.assets[0]).unwrap(), b"one");
+        assert!(read(&book.assets[2]).is_err() && read(&asset("unknown", 1)).is_err());
+    }
 }

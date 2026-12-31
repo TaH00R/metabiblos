@@ -70,11 +70,11 @@ fn to_json(value: &impl Serialize) -> Result<Vec<u8>, StoreError> {
 }
 
 impl Project {
-    /// Builds a project from converter output, then moves it into place in one step.
+    /// Builds a project from a converted book, whose pictures `picture` reads, then moves it into place in one step.
     pub fn create(
         root: &Path,
         book: &Book,
-        converted: &Path,
+        picture: &dyn Fn(&Asset) -> std::io::Result<Vec<u8>>,
         source: &Path,
         theme: Theme,
     ) -> Result<Self, StoreError> {
@@ -87,7 +87,7 @@ impl Project {
         };
         fs::create_dir_all(parent)?;
         let staging = parent.join(format!(".staging-{}", new_id()));
-        let result = Self::stage(&staging, book, converted, source, theme)
+        let result = Self::stage(&staging, book, picture, source, theme)
             .and_then(|()| Ok(fs::rename(&staging, root)?))
             .and_then(|()| sync_dir(parent));
         if let Err(e) = result {
@@ -100,7 +100,7 @@ impl Project {
     fn stage(
         dir: &Path,
         book: &Book,
-        converted: &Path,
+        picture: &dyn Fn(&Asset) -> std::io::Result<Vec<u8>>,
         source: &Path,
         theme: Theme,
     ) -> Result<(), StoreError> {
@@ -109,7 +109,7 @@ impl Project {
             fs::create_dir_all(dir.join(sub))?;
         }
         for asset in &book.assets {
-            let bytes = fs::read(converted.join(&asset.path))?;
+            let bytes = picture(asset)?;
             if sha256_hex(&bytes) != asset.sha256 {
                 return Err(StoreError::Corrupt("a converted image does not match its hash".into()));
             }
