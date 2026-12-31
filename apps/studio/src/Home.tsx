@@ -1,0 +1,132 @@
+import { useEffect, useRef, useState } from "react";
+import { api } from "./api.ts";
+import type { Job } from "./types.ts";
+
+const PHASES: Record<string, string> = {
+  queued: "Waiting for a free worker",
+  starting: "Starting",
+  probe: "Checking the file",
+  open: "Opening the book",
+  parse: "Reading chapters",
+  extract: "Extracting text from pages",
+  reconstruct: "Rebuilding structure",
+  pictures: "Cutting out pictures and formulas",
+  validate: "Checking the result",
+};
+
+type Upload =
+  | { state: "idle" }
+  | { state: "busy"; file: File; phase: string; progress: number; job: string | null }
+  | { state: "failed"; file: File; message: string };
+
+const size = (bytes: number) =>
+  bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+export function Home() {
+  const [upload, setUpload] = useState<Upload>({ state: "idle" });
+  const [dragging, setDragging] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const abort = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    document.title = "METABIBLOS";
+  }, []);
+
+  const start = async (file: File) => {
+    const controller = new AbortController();
+    abort.current = controller;
+    setUpload({ state: "busy", file, phase: "Uploading", progress: 0, job: null });
+    try {
+      const id = await api.upload(file, controller.signal);
+      const job = await api.follow(id, (j: Job) =>
+        setUpload({ state: "busy", file, phase: PHASES[j.phase] ?? j.phase, progress: j.progress, job: id }),
+      );
+      if (job.state === "succeeded" && job.projectId) {
+        location.hash = `#/book/${job.projectId}/edit`;
+        return;
+      }
+      if (job.state === "canceled") setUpload({ state: "idle" });
+      else setUpload({ state: "failed", file, message: job.error?.message ?? "The conversion failed." });
+    } catch (e) {
+      if (controller.signal.aborted) setUpload({ state: "idle" });
+      else setUpload({ state: "failed", file, message: (e as Error).message });
+    }
+  };
+
+  const cancel = () => {
+    if (upload.state !== "busy") return;
+    if (upload.job) void api.cancel(upload.job).catch(() => undefined);
+    else abort.current?.abort();
+  };
+
+  return (
+    <div className="home-screen">
+      <header className="masthead">
+        <h1>METABIBLOS</h1>
+        <p>Any book. Your design. The web.</p>
+      </header>
+      <main>
+        <section
+          className={dragging ? "drop over" : "drop"}
+          aria-label="Convert a book"
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            const file = e.dataTransfer.files[0];
+            if (file && upload.state !== "busy") void start(file);
+          }}
+        >
+          <input
+            ref={picker}
+            type="file"
+            aria-label="Book file"
+            accept=".epub,.md,.markdown,.txt,.pdf"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void start(file);
+            }}
+          />
+          {upload.state === "busy" ? (
+            <div className="progress">
+              <p role="status">
+                <strong>{upload.file.name}</strong> ({size(upload.file.size)}): {upload.phase}
+              </p>
+              <progress max={1} value={upload.progress} aria-label="Conversion progress" />
+              <button type="button" onClick={cancel}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <>
+              {upload.state === "failed" && (
+                <div className="notice error" role="alert">
+                  <strong>{upload.file.name} was not converted.</strong> {upload.message}{" "}
+                  <button type="button" onClick={() => void start(upload.file)}>
+                    Try again
+                  </button>
+                </div>
+              )}
+              <button type="button" className="primary" onClick={() => picker.current?.click()}>
+                Convert a book
+              </button>
+              <p>
+                or drop a file here. EPUB, Markdown, plain text, or PDF with selectable text, up to 50 MB.
+              </p>
+              <p>
+                Check the result, change its look, then download it as a web page. Files stay on this computer, and
+                nothing is kept after METABIBLOS stops. Convert only books you have the right to use.
+              </p>
+            </>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}

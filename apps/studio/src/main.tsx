@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Library } from "./Library.tsx";
+import { Home } from "./Home.tsx";
 import { Workspace } from "./Workspace.tsx";
 import "./studio.css";
 
@@ -12,7 +12,7 @@ function App() {
     return () => removeEventListener("hashchange", update);
   }, []);
   const [, id, tab] = /^#\/book\/([\w-]+)(?:\/(\w+))?$/.exec(hash) ?? [];
-  return id ? <Workspace key={id} id={id} tab={tab ?? "edit"} /> : <Library />;
+  return id ? <Workspace key={id} id={id} tab={tab ?? "edit"} /> : <Home />;
 }
 
 const root = document.getElementById("root");

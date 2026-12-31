@@ -61,7 +61,7 @@ fn exit_codes() {
     assert_eq!(code(&run(dir.path(), &["validate", "missing.mbb"])), 3);
     assert_eq!(code(&run(dir.path(), &["import", sample, "--project", "a.mbb"])), 0);
     assert_eq!(code(&run(dir.path(), &["import", sample, "--project", "a.mbb"])), 2, "never overwrites");
-    assert_eq!(code(&run(dir.path(), &["serve", "--bind", "0.0.0.0:0", "--data-dir", "d"])), 4);
+    assert_eq!(code(&run(dir.path(), &["serve", "--bind", "0.0.0.0:0"])), 4);
 }
 
 #[test]

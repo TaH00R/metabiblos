@@ -4,7 +4,6 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use metabiblos_renderer::RenderError;
-use metabiblos_storage::StoreError;
 use serde_json::json;
 
 #[derive(Debug)]
@@ -28,6 +27,18 @@ impl ApiError {
     pub fn not_found() -> Self {
         Self::new(StatusCode::NOT_FOUND, "NOT_FOUND", "There is nothing at this address.")
     }
+    pub fn closed() -> Self {
+        let message =
+            "This book is no longer open. Books stay open until METABIBLOS stops. Convert the file again.";
+        Self::new(StatusCode::NOT_FOUND, "BOOK_CLOSED", message)
+    }
+    pub fn stale() -> Self {
+        let message = "The book was changed elsewhere since it was loaded.";
+        Self::new(StatusCode::PRECONDITION_FAILED, "STALE_REVISION", message)
+    }
+    pub fn invalid(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::UNPROCESSABLE_ENTITY, "INVALID_MODEL", message)
+    }
     pub fn internal(detail: impl std::fmt::Display) -> Self {
         eprintln!("{}", json!({"level": "error", "message": detail.to_string()}));
         Self::new(StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL", "Something went wrong on the server.")
@@ -44,27 +55,6 @@ impl IntoResponse for ApiError {
             "retryable": self.retryable,
         }});
         (self.status, Json(body)).into_response()
-    }
-}
-
-impl From<StoreError> for ApiError {
-    fn from(e: StoreError) -> Self {
-        match e {
-            StoreError::NotFound => Self::not_found(),
-            StoreError::Stale { .. } => {
-                Self::new(StatusCode::PRECONDITION_FAILED, "STALE_REVISION", e.to_string())
-            }
-            StoreError::Invalid(_) => {
-                Self::new(StatusCode::UNPROCESSABLE_ENTITY, "INVALID_MODEL", e.to_string())
-            }
-            StoreError::Exists(_) => {
-                Self::new(StatusCode::CONFLICT, "CONFLICT", "This project already exists.")
-            }
-            StoreError::Corrupt(_) => {
-                Self::new(StatusCode::INTERNAL_SERVER_ERROR, "PROJECT_DAMAGED", e.to_string())
-            }
-            StoreError::Io(_) | StoreError::Sql(_) => Self::internal(e),
-        }
     }
 }
 

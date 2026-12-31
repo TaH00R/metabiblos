@@ -1,16 +1,15 @@
 use axum::{
     Json, Router,
     body::Bytes,
-    extract::{DefaultBodyLimit, Multipart, Path, Query, State, multipart::MultipartError},
+    extract::{DefaultBodyLimit, Multipart, Path, State, multipart::MultipartError},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::from_fn_with_state,
     response::{IntoResponse, Response},
     routing::{get, post, put},
 };
-use metabiblos_model::{Book, new_id};
+use metabiblos_model::{Asset, Book, new_id};
 use metabiblos_parsers::Limits;
 use metabiblos_renderer::{Format, Theme, preview_html, preview_style, themes};
-use metabiblos_storage::Project;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::json;
 use tokio::io::AsyncWriteExt;
@@ -20,7 +19,9 @@ use crate::{
     error::{ApiError, ApiResult},
     guard::guard,
     jobs::{ExportRequest, start_export, start_import},
-    lock, studio,
+    lock,
+    session::Open,
+    studio,
 };
 
 const MAX_DOCUMENT: usize = 100 << 20;
@@ -36,8 +37,7 @@ pub(crate) fn router(app: Shared) -> Router {
         .route("/api/v1/imports", post(create_import).layer(DefaultBodyLimit::max(upload)))
         .route("/api/v1/jobs/{id}", get(job))
         .route("/api/v1/jobs/{id}/cancel", post(cancel_job))
-        .route("/api/v1/projects", get(projects))
-        .route("/api/v1/projects/{id}", get(project).delete(delete_project))
+        .route("/api/v1/projects/{id}", get(project))
         .route(
             "/api/v1/projects/{id}/document",
             get(document).put(put_document).layer(DefaultBodyLimit::max(MAX_DOCUMENT)),
@@ -87,18 +87,14 @@ fn if_match(headers: &HeaderMap) -> ApiResult<String> {
 }
 
 async fn ready(State(app): State<Shared>) -> ApiResult {
-    let ok = blocking(move || {
-        app.library.list(1, 0)?;
-        Ok(app.import.worker.is_file())
-    })
-    .await?;
+    let ok = app.import.worker.is_file();
     let status = if ok { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
     Ok((status, Json(json!({"ready": ok}))).into_response())
 }
 
 async fn create_import(State(app): State<Shared>, form: Multipart) -> ApiResult {
     let job = app.jobs.start("import", None)?;
-    let dir = app.library.tmp().join(&job.id);
+    let dir = app.session.folder(&job.id);
     match receive(form, &dir).await {
         Ok(filename) => {
             let id = job.id.clone();
@@ -158,17 +154,7 @@ async fn receive(mut form: Multipart, dir: &std::path::Path) -> ApiResult<String
 }
 
 async fn job(State(app): State<Shared>, Path(id): Path<String>) -> ApiResult {
-    if let Some(job) = app.jobs.get(&id) {
-        return Ok(Json(job).into_response());
-    }
-    // Jobs from before a restart are remembered by outcome only.
-    let old = blocking(move || Ok(app.library.job(&id)?)).await?;
-    let error = old.error_code.map(|code| json!({"code": code, "message": old.error_message}));
-    Ok(Json(json!({
-        "id": old.id, "kind": old.kind, "state": old.state, "phase": "stopped", "progress": 1.0,
-        "projectId": old.project_id, "diagnostics": [], "artifact": null, "error": error,
-    }))
-    .into_response())
+    Ok(Json(app.jobs.get(&id).ok_or_else(ApiError::not_found)?).into_response())
 }
 
 async fn cancel_job(State(app): State<Shared>, Path(id): Path<String>) -> ApiResult {
@@ -176,71 +162,21 @@ async fn cancel_job(State(app): State<Shared>, Path(id): Path<String>) -> ApiRes
     Ok((StatusCode::ACCEPTED, Json(job)).into_response())
 }
 
-#[derive(Deserialize)]
-struct PageQuery {
-    limit: Option<u32>,
-    offset: Option<u32>,
-}
-
-async fn projects(State(app): State<Shared>, Query(page): Query<PageQuery>) -> ApiResult {
-    let (limit, offset) = (page.limit.unwrap_or(50).clamp(1, 200), page.offset.unwrap_or(0));
-    let (projects, total) = blocking(move || Ok(app.library.list(limit, offset)?)).await?;
-    Ok(Json(json!({"projects": projects, "total": total, "limit": limit, "offset": offset})).into_response())
-}
-
 async fn project(State(app): State<Shared>, Path(id): Path<String>) -> ApiResult {
-    let (manifest, current) = blocking(move || {
-        let project = app.library.project(&id)?;
-        Ok((project.manifest()?, project.current()?))
-    })
-    .await?;
-    let tag = etag(&current.id);
+    let open = app.session.get(&id)?;
     let info = json!({
-        "id": manifest.id, "title": manifest.title, "revision": current.id, "theme": current.theme,
-        "createdAt": manifest.created_at, "updatedAt": manifest.updated_at, "revisionCount": manifest.revisions.len(),
+        "id": id, "title": open.book.metadata.title, "revision": open.revision, "theme": open.theme,
     });
-    Ok(([(header::ETAG, tag)], Json(info)).into_response())
-}
-
-async fn delete_project(State(app): State<Shared>, Path(id): Path<String>) -> ApiResult {
-    blocking(move || {
-        app.library.project(&id)?;
-        for path in app.jobs.detach_project(&id) {
-            let _ = std::fs::remove_file(path);
-        }
-        lock(&app.previews).clear();
-        Ok(app.library.delete(&id)?)
-    })
-    .await?;
-    Ok(StatusCode::NO_CONTENT.into_response())
+    Ok(([(header::ETAG, etag(&open.revision))], Json(info)).into_response())
 }
 
 async fn document(State(app): State<Shared>, Path(id): Path<String>) -> ApiResult {
-    let (revision, book) = blocking(move || {
-        let project = app.library.project(&id)?;
-        let current = project.current()?;
-        let book = project.document(&current)?;
-        Ok((current.id, book))
-    })
-    .await?;
-    Ok(([(header::ETAG, etag(&revision))], Json(book)).into_response())
+    let open = app.session.get(&id)?;
+    Ok(([(header::ETAG, etag(&open.revision))], Json(&*open.book)).into_response())
 }
 
-async fn commit(
-    app: Shared,
-    id: String,
-    headers: &HeaderMap,
-    work: impl FnOnce(&Project, &str) -> ApiResult<String> + Send + 'static,
-) -> ApiResult {
-    let expected = if_match(headers)?;
-    let revision = blocking(move || {
-        let project = app.library.project(&id)?;
-        let revision = work(&project, &expected)?;
-        app.library.index(&project)?;
-        Ok(revision)
-    })
-    .await?;
-    Ok(([(header::ETAG, etag(&revision))], Json(json!({"revision": revision}))).into_response())
+fn changed(revision: &str) -> Response {
+    ([(header::ETAG, etag(revision))], Json(json!({"revision": revision}))).into_response()
 }
 
 async fn put_document(
@@ -249,11 +185,13 @@ async fn put_document(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult {
-    commit(app, id, &headers, move |project, expected| {
+    let expected = if_match(&headers)?;
+    let revision = blocking(move || {
         let book: Book = body(&bytes)?;
-        Ok(project.commit(expected, Some(&book), None, "Edited")?.id)
+        app.session.change(&id, &expected, Some(book), None)
     })
-    .await
+    .await?;
+    Ok(changed(&revision))
 }
 
 async fn put_theme(
@@ -262,20 +200,20 @@ async fn put_theme(
     headers: HeaderMap,
     bytes: Bytes,
 ) -> ApiResult {
-    commit(app, id, &headers, move |project, expected| {
-        let theme: Theme = body(&bytes)?;
-        theme.validate()?;
-        Ok(project.commit(expected, None, Some(&theme), "Theme changed")?.id)
-    })
-    .await
+    let theme: Theme = body(&bytes)?;
+    let revision = app.session.change(&id, &if_match(&headers)?, None, Some(theme))?;
+    Ok(changed(&revision))
+}
+
+fn image(open: &Open, asset: &Asset) -> ApiResult<Vec<u8>> {
+    open.read_asset(asset).map_err(ApiError::internal)
 }
 
 async fn asset(State(app): State<Shared>, Path((id, asset)): Path<(String, String)>) -> ApiResult {
     let (mime, bytes) = blocking(move || {
-        let project = app.library.project(&id)?;
-        let book = project.document(&project.current()?)?;
-        let asset = book.assets.iter().find(|a| a.id == asset).ok_or_else(ApiError::not_found)?;
-        Ok((asset.mime.clone(), project.read_asset(asset).map_err(ApiError::internal)?))
+        let open = app.session.get(&id)?;
+        let asset = open.book.assets.iter().find(|a| a.id == asset).ok_or_else(ApiError::not_found)?;
+        Ok((asset.mime.clone(), image(&open, asset)?))
     })
     .await?;
     let headers = [
@@ -302,20 +240,19 @@ async fn create_preview(State(app): State<Shared>, Path(id): Path<String>, bytes
         return Ok(Json(json!({"css": css, "bodyClass": body_class})).into_response());
     }
     let (preview, revision) = blocking(move || {
-        let project = app.library.project(&id)?;
-        let current = project.current()?;
-        let book = project.document(&current)?;
-        let theme = options.theme.as_ref().unwrap_or(&current.theme);
+        let open = app.session.get(&id)?;
+        let theme = options.theme.as_ref().unwrap_or(&open.theme);
         let key = new_id();
-        let html = preview_html(&book, theme, &|a| {
+        let html = preview_html(&open.book, theme, &|a| {
             format!("/preview-files/{key}/{}", a.path.trim_start_matches("assets/"))
         })?;
         let mut previews = lock(&app.previews);
-        previews.push_back(Preview { id: key.clone(), project: id.clone(), html, assets: book.assets });
+        let revision = open.revision.clone();
+        previews.push_back(Preview { id: key.clone(), html, open });
         while previews.len() > KEEP_PREVIEWS {
             previews.pop_front();
         }
-        Ok((key, current.id))
+        Ok((key, revision))
     })
     .await?;
     Ok(Json(json!({"url": format!("/api/v1/previews/{preview}"), "revision": revision})).into_response())
@@ -341,14 +278,12 @@ async fn preview(State(app): State<Shared>, Path(id): Path<String>) -> ApiResult
 /// unguessable ID stands in for it and gives access to this book's pictures only.
 async fn preview_asset(State(app): State<Shared>, Path((id, file)): Path<(String, String)>) -> ApiResult {
     let found = lock(&app.previews).iter().find(|p| p.id == id).and_then(|p| {
-        let asset = p.assets.iter().find(|a| a.path.strip_prefix("assets/") == Some(file.as_str()))?;
-        Some((p.project.clone(), asset.clone()))
+        let asset = p.open.book.assets.iter().find(|a| a.path.strip_prefix("assets/") == Some(&file))?;
+        Some((p.open.clone(), asset.clone()))
     });
-    let (project, asset) = found.ok_or_else(ApiError::not_found)?;
+    let (open, asset) = found.ok_or_else(ApiError::not_found)?;
     let mime = asset.mime.clone();
-    let bytes =
-        blocking(move || app.library.project(&project)?.read_asset(&asset).map_err(ApiError::internal))
-            .await?;
+    let bytes = blocking(move || image(&open, &asset)).await?;
     let headers = [
         (header::CONTENT_TYPE, mime),
         (header::CACHE_CONTROL, "private, max-age=3600".into()),
@@ -362,7 +297,6 @@ async fn preview_asset(State(app): State<Shared>, Path((id, file)): Path<(String
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ExportBody {
     format: Format,
-    revision: Option<String>,
     theme: Option<Theme>,
 }
 
@@ -371,18 +305,10 @@ async fn create_export(State(app): State<Shared>, Path(id): Path<String>, bytes:
     if let Some(theme) = &options.theme {
         theme.validate()?;
     }
-    let (library, project) = (app.clone(), id.clone());
-    let revision = blocking(move || {
-        let project = library.library.project(&project)?;
-        Ok(match options.revision {
-            Some(r) => project.revision(&r)?.id,
-            None => project.current()?.id,
-        })
-    })
-    .await?;
-    let job = app.jobs.start("export", Some(id.clone()))?;
+    let open = app.session.get(&id)?;
+    let job = app.jobs.start("export", Some(id))?;
     let job_id = job.id.clone();
-    let request = ExportRequest { project: id, revision, format: options.format, theme: options.theme };
+    let request = ExportRequest { open, format: options.format, theme: options.theme };
     start_export(app, job, request);
     Ok((StatusCode::ACCEPTED, Json(json!({"jobId": job_id}))).into_response())
 }

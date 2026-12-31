@@ -15,7 +15,9 @@ metabiblos-core.workspace = true
 metabiblos-model.workspace = true
 metabiblos-parsers.workspace = true
 metabiblos-renderer.workspace = true
-metabiblos-storage.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

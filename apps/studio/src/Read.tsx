@@ -32,7 +32,7 @@ export function remember(saved: Saved, name: unknown, value: unknown): Saved {
 
 function load(id: string): Saved {
   try {
-    return readSaved(localStorage.getItem(key(id)));
+    return readSaved(sessionStorage.getItem(key(id)));
   } catch {
     return {};
   }
@@ -50,7 +50,7 @@ export function Read({ id, theme, save }: { id: string; theme: Theme; save: () =
 
   useEffect(() => {
     let current = true;
-    // The page is made from the saved book, so pending edits go first.
+    // The page is made from the server's copy, so pending edits go first.
     void save()
       .then((saved) => {
         if (current) setStale(!saved);
@@ -90,7 +90,7 @@ export function Read({ id, theme, save }: { id: string; theme: Theme; save: () =
       if (next === saved) return;
       saved = next;
       try {
-        localStorage.setItem(key(id), JSON.stringify(saved));
+        sessionStorage.setItem(key(id), JSON.stringify(saved));
       } catch {
         // Reading works without it.
       }
@@ -103,7 +103,7 @@ export function Read({ id, theme, save }: { id: string; theme: Theme; save: () =
     <main className="read" ref={box}>
       {stale && (
         <div className="notice" role="status">
-          Your latest edits could not be saved, so this shows the book as it was last saved.
+          Your latest edits could not be applied, so this shows the book without them.
         </div>
       )}
       {error && (

@@ -61,9 +61,6 @@ enum Command {
     Serve {
         #[arg(long, default_value = "127.0.0.1:8080")]
         bind: SocketAddr,
-        /// Library location [default: the user data directory]
-        #[arg(long, env = "METABIBLOS_DATA_DIR")]
-        data_dir: Option<PathBuf>,
         /// Built Studio files [default: beside the program, or apps/studio/dist]
         #[arg(long, env = "METABIBLOS_STUDIO_DIR")]
         studio_dir: Option<PathBuf>,
@@ -200,7 +197,7 @@ fn run(command: Command) -> Result<(), Failure> {
             }
             Ok(())
         }
-        Command::Serve { bind, data_dir, studio_dir, limits } => serve(bind, data_dir, studio_dir, &limits),
+        Command::Serve { bind, studio_dir, limits } => serve(bind, studio_dir, &limits),
     }
 }
 
@@ -296,26 +293,7 @@ fn write_book(book: &Book, default: &Theme, output: &OutputArgs, read: &AssetRea
     Ok(())
 }
 
-fn data_dir() -> Option<PathBuf> {
-    let var = |name| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-    if cfg!(windows) {
-        return var("LOCALAPPDATA").map(|d| d.join("metabiblos"));
-    }
-    if cfg!(target_os = "macos") {
-        return var("HOME").map(|d| d.join("Library/Application Support/metabiblos"));
-    }
-    var("XDG_DATA_HOME").or_else(|| var("HOME").map(|d| d.join(".local/share"))).map(|d| d.join("metabiblos"))
-}
-
-fn serve(
-    bind: SocketAddr,
-    data: Option<PathBuf>,
-    studio: Option<PathBuf>,
-    limits: &LimitArgs,
-) -> Result<(), Failure> {
-    let data_dir = data
-        .or_else(data_dir)
-        .ok_or_else(|| Failure(BAD_ARGUMENTS, "no user data directory found; pass --data-dir".into()))?;
+fn serve(bind: SocketAddr, studio: Option<PathBuf>, limits: &LimitArgs) -> Result<(), Failure> {
     let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("studio")));
     let studio_dir = studio
         .or_else(|| beside.filter(|p| p.join("index.html").is_file()))
@@ -328,7 +306,7 @@ fn serve(
     let token = token.unwrap_or_else(|| format!("{}{}", new_id(), new_id()).replace('-', ""));
     let config = metabiblos_server::Config {
         bind,
-        data_dir,
+        temp_dir: std::env::temp_dir(),
         studio_dir,
         import: options(limits)?,
         token: token.clone(),
@@ -336,7 +314,7 @@ fn serve(
     let runtime = tokio::runtime::Runtime::new().map_err(|e| Failure(PROCESSING, e.to_string()))?;
     let ready = |address| {
         println!(
-            "METABIBLOS Studio is running. Open this private link:\n\n  http://{address}/?key={token}\n\nPress Ctrl+C to stop."
+            "METABIBLOS Studio is running. Open this private link:\n\n  http://{address}/?key={token}\n\nBooks stay open until you press Ctrl+C. Download what you want to keep."
         );
     };
     let result = runtime.block_on(metabiblos_server::serve(config, ready, async {

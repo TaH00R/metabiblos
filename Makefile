@@ -10,7 +10,7 @@ build:
 dev:
 	cd $(STUDIO) && npm run build
 	cargo build --release
-	target/release/metabiblos serve --data-dir .metabiblos
+	target/release/metabiblos serve
 
 check:
 	cargo fmt --all --check
