@@ -78,6 +78,6 @@ The 19 are encrypted (7), use letters the file does not identify (7), or are unu
 
 ## Next
 
-1. Publish the full Studio as the browser version, then tests on phones and Safari, see [BROWSER_VERSION](BROWSER_VERSION.md).
+1. Tests of the browser version on phones and Safari, see [BROWSER_VERSION](BROWSER_VERSION.md).
 2. Try real, licensed books and add the failures as fixtures.
 3. Milestone 0.3: OCR, DOCX and HTML import.

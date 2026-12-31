@@ -2,7 +2,7 @@
 
 A website that turns a book into HTML, where the book never leaves the visitor's computer. We host static files only: no accounts, uploads, database or server-side conversion. It is the same Studio as in the local version: reading, editing, chapters, theme design and download.
 
-**State:** an earlier, simpler page is live at <https://tah00r.github.io/metabiblos/> since 2026-12-31. The full Studio is built and tested but not published. The owner chose Cloudflare Pages for it; the GitHub page goes away then.
+**State:** live at <https://metabiblos.pages.dev/> on Cloudflare Pages since 2026-12-31. The earlier, simpler page on GitHub Pages is offline.
 
 ## How it works
 The screens in `apps/studio/src` talk to one interface, `Api` in `backend.ts`. The build picks who answers:
@@ -40,10 +40,15 @@ The four textbooks give the same document as on the command line, apart from IDs
 ## Publishing
 Any static host will do, also in a subfolder. `apps/web/site/_headers` holds extra headers for Cloudflare Pages; the site is safe without them, because the pages carry their own policies.
 
-- **Cloudflare Pages:** build with `make web`, then upload `apps/web/dist`. Files may be up to 25 MB there.
-- **GitHub Pages:** run the workflow "Publish website" by hand. Pushing to `main` does not change the site.
+The live site is updated by hand by someone with access to the Cloudflare project; pushing to `main` does not change it. After `make web`:
+
+```sh
+npx wrangler pages deploy apps/web/dist --project-name metabiblos --branch main
+```
+
+Cloudflare Pages takes files of up to 25 MB.
 
 ## Next
-- Publish on Cloudflare Pages, then turn the GitHub page off.
+- Connect the address metabiblos.tahoor.dev.
 - Try it on phones and in Safari.
 - A project file to download and open again, so that work can go on later.
