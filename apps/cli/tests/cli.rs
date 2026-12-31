@@ -84,8 +84,10 @@ fn relative_images_stay_inside_the_folder() {
     let out = run(dir.path(), &["import", "book/b.md", "--project", "b.mbb"]);
     let err = String::from_utf8_lossy(&out.stderr);
     assert_eq!(code(&out), 0, "{err}");
-    assert_eq!(err.matches("outside the document's folder").count(), 2, "{err}");
-    assert_eq!(err.matches("file not found").count(), 1);
+    // Without a link, as on Windows, that picture is simply missing.
+    let (outside, missing) = if cfg!(unix) { (2, 1) } else { (1, 2) };
+    assert_eq!(err.matches("outside the document's folder").count(), outside, "{err}");
+    assert_eq!(err.matches("file not found").count(), missing, "{err}");
     assert_eq!(std::fs::read_dir(dir.path().join("b.mbb/assets")).unwrap().count(), 1);
 }
 
