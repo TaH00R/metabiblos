@@ -183,7 +183,7 @@ def processor():
 
 def version():
     git = lambda *a: subprocess.run(["git", "-C", str(ROOT), *a], capture_output=True, text=True).stdout.strip()
-    changed = " with uncommitted changes" if git("status", "--porcelain", "--untracked-files=no") else ""
+    changed = " with uncommitted changes" if git("status", "--porcelain", "--untracked-files=no", "--", ".", ":!docs/BENCHMARKS.md") else ""
     return (git("rev-parse", "--short", "HEAD") or "unknown") + changed
 
 
@@ -233,7 +233,7 @@ def main():
             row += [seconds(site), f"{peak:.0f} MiB" if peak else "not known", f"{size / MIB:.1f} MiB" if html else size]
             speed.append(row)
             if book.suffix.lower() == ".pdf" and html is not None:
-                parts = [stages.get(k, 0) for k in ("extract", "reconstruct", "pictures")]
+                parts = [stages.get(k, 0) for k in ("extract", "reconstruct", "pictures", "validate")]
                 other = sum(stages.values()) - sum(parts)
                 phases.append([name, *(f"{v:.2f} s" for v in [*parts, other])])
             if name in LIMITS and html is not None:
@@ -255,7 +255,7 @@ def main():
         table(["Book", "Contents", *middle, "To ZIP site", "Peak memory", "HTML size"], speed), "",
         "Peak memory is that of the import worker, which does the heavy part.", "",
         "## Where PDF time goes", "", "One import each, without writing the export.", "",
-        table(["Book", "Reading text", "Working out layout", "Cutting pictures", "Other"], phases), "",
+        table(["Book", "Reading text", "Working out layout", "Cutting pictures", "Checking and writing", "Other"], phases), "",
         *(["## Search in an exported book", "", f"The Markdown book above, 100 searches. Browser version, then times: {found}", ""] if found else []),
         "## Limits", "",
         *(f"- {n}: at most {s} s and {m} MiB." for n, (s, m) in LIMITS.items()),
