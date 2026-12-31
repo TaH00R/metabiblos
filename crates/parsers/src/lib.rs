@@ -9,6 +9,7 @@ mod markdown;
 mod parallel;
 mod pdf;
 mod pdf_image;
+mod pdf_math;
 mod pdf_regions;
 mod pdf_symbols;
 mod pdf_text;

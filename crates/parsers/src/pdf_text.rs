@@ -39,6 +39,11 @@ pub(crate) struct Glyph {
     /// Left edge.
     pub x: f64,
     pub style: Style,
+    pub size: f32,
+    /// Baseline, and the extent of what is drawn.
+    pub y: f32,
+    pub top: f32,
+    pub bottom: f32,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -121,6 +126,8 @@ struct Char {
     style: Style,
     top: f64,
     bottom: f64,
+    /// Top and bottom of the drawn shape, for signs from math fonts.
+    ink: Option<(f64, f64)>,
     /// Character code of a glyph the font does not name.
     code: Option<u32>,
 }
@@ -239,6 +246,7 @@ impl Collector<'_> {
             }
         }
         let (mut top, mut bottom) = (y - size * 0.8, y + size * 0.25);
+        let mut ink = None;
         // Sums, roots and tall brackets reach far beyond the letters around them.
         if font.math
             && turn == 0
@@ -246,6 +254,7 @@ impl Collector<'_> {
         {
             let shape = transform.transform_rect_bbox(g.outline().bounding_box());
             if shape.is_finite() && shape.height() < size * 12.0 && shape.height() > 0.0 {
+                ink = Some((shape.y0, shape.y1));
                 (top, bottom) = (top.min(shape.y0), bottom.max(shape.y1));
                 if shape.height() > size * 1.3 {
                     (top, bottom) = (shape.y0, shape.y1);
@@ -272,6 +281,7 @@ impl Collector<'_> {
             style,
             top,
             bottom,
+            ink,
             code,
         });
     }
@@ -645,7 +655,17 @@ fn line(mut run: Vec<Char>, page: u32) -> Line {
                 out.text.push(' ');
             }
         }
-        out.glyphs.push(Glyph { start: out.text.len(), width: c.width, x: c.x0, style: c.style });
+        let (top, bottom) = c.ink.unwrap_or((c.top, c.bottom));
+        out.glyphs.push(Glyph {
+            start: out.text.len(),
+            width: c.width,
+            x: c.x0,
+            style: c.style,
+            size: c.size as f32,
+            y: c.y as f32,
+            top: top as f32,
+            bottom: bottom as f32,
+        });
         out.top = out.top.min(c.top);
         out.bottom = out.bottom.max(c.bottom);
         out.text.push_str(&c.text);

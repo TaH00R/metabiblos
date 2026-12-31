@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::{
     pdf::{Metrics, columns, half, rows, starts_with_bullet},
+    pdf_math,
     pdf_text::*,
 };
 
@@ -1334,7 +1335,20 @@ fn formulas(scan: &mut PageScan<'_>, known: &mut Option<f64>, code: &mut [bool],
                     area = union(area, m.area);
                 }
             }
+            let rules: Vec<_> = scan
+                .page
+                .marks
+                .iter()
+                .map(|m| m.area)
+                .filter(|m| height(m) < 1.5 && width(m) > 2.0 && near(&area, m, 1.5))
+                .map(|m| (m[0], m[2], (m[1] + m[3]) / 2.0))
+                .collect();
+            let text = pdf_math::read(pdf_math::atoms(members.iter().map(|i| &lines[*i])), &rules);
+            let made = out.len();
             push(scan, Kind::Equation, area, &members, &[], None, out);
+            if let (Some(text), Some(region)) = (text, out.get_mut(made)) {
+                region.text = text;
+            }
         }
     }
 }
