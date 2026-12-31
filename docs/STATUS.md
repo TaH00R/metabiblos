@@ -8,12 +8,12 @@ Measured 2026-12-31 on Linux 7.4, 12 CPUs, Rust 1.100.1, Node 26.15.
 |---|---|---|
 | 1 | Import with progress, cancel, retry, errors | Done |
 | 2 | Outline, source positions, warnings, OCR-needed state | Done |
-| 3 | Edit text and metadata, undo and redo, durable save | Done |
+| 3 | Edit text and metadata, undo and redo | Done |
 | 4 | Ten themes with editable colors, type and navigation | Done |
 | 5 | Responsive, keyboard-usable reader | Done; no manual screen reader test |
 | 6 | HTML and ZIP work offline, from disk and over HTTP | Done in Chromium and Firefox |
 | 7 | CLI and server agree | Tested with the EPUB fixture |
-| 8 | Reopen after restart; delete removes everything | Done |
+| 8 | Nothing is kept after the Studio stops | Done |
 
 ## Measurements
 
@@ -23,7 +23,15 @@ Measured 2026-12-31 on Linux 7.4, 12 CPUs, Rust 1.100.1, Node 26.15.
 | 100,000-word Markdown to HTML | 0.02 s, 11 MiB peak | none |
 | Search in that book, Chromium 161 | p50 2.4 ms, p95 2.9 ms | p95 50 ms |
 
-The books are generated and simple. Real books with many images or fonts will be slower. Repeat with `make bench`.
+Speed of PDF import, before and after pages were read in parallel and fonts reused. Same day, a slower machine: arm64 Linux, 2 CPUs. Median of 7 runs of `convert` to HTML; output identical.
+
+| Book | Before | After |
+|---|---|---|
+| "Free Culture" from the pdf.js collection, 352 pages | 1.12 s | 0.53 s |
+| Generated LaTeX book, 256 pages, 897 pictures and formulas | 2.27 s | 1.13 s |
+| One page with very large masked images | 3.88 s | 3.72 s |
+
+The table above was not measured again. The books there are generated and simple. Real books with many images or fonts will be slower. Repeat with `make bench`.
 
 ## PDF quality
 
@@ -64,7 +72,6 @@ The 19 are encrypted (7), use letters the file does not identify (7), or are unu
 - **No fuzzing**, no disk-full test, no OpenAPI file and no SBOM yet.
 - **Math** from Markdown and EPUB is shown as TeX source.
 - **Images in the Studio** cannot be added or replaced.
-- **Revision history** is stored but has no screen for browsing or restoring.
 
 ## Next
 

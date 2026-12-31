@@ -1,6 +1,6 @@
 # Decisions
 
-All accepted 2026-12-31 for the 0.2 milestone. Each says what would make us look again.
+All accepted 2026-12-31. Each says what would make us look again.
 
 ## 1. The document schema comes from the Rust types
 `schemas/mdm.schema.json` is generated and checked by a test, so it cannot drift. The Studio's TypeScript types are written by hand and tested against documents the Rust converters produced.
@@ -29,9 +29,9 @@ The program starts itself as a worker with limits on memory (1 GiB), CPU and wal
 The MDM document stays the source of truth, and ProseMirror edits only a run of inline text. Round trips are tested on every fixture. A single whole-document editor (such as Tiptap) would need its own schema for tables, figures and provenance, and its undo would compete with ours.
 **Cost:** a selection cannot span blocks. Long chapters load 150 blocks at a time.
 
-## 6. `manifest.json` is the only commit point
-A project directory holds immutable files (`source/`, `assets/`, `documents/<hash>.json`, `revisions/<id>.json`) and a manifest replaced by atomic rename. A crash leaves the old revision current. This replaces the `document.json` and journal in the architecture sketch, which would need two files to change together. SQLite is only an index, rebuilt from the directories on start.
-The last 50 revisions and the original import are kept.
+## 6. Project folders appear in one step
+For the command line, a project directory holds immutable files (`source/`, `assets/`, `documents/<hash>.json`, `revisions/<id>.json`) and a manifest. It is built under a temporary name and renamed, so an interrupted import leaves nothing that looks like a project.
+**Changed** by decision 12: the Studio no longer saves into projects, so later revisions and the SQLite index are gone.
 
 ## 7. Themes are typed tokens, without custom CSS
 Every value is a checked color, a number in range, or a named choice, so a theme cannot inject anything. Text colors under 4.5:1 contrast are refused. Fonts are system stacks: nothing to license or download, but the look varies by system.
@@ -51,6 +51,16 @@ Chosen by the owner on 2026-12-31 over the AGPL-3.0-or-later proposed earlier. A
 **Cost:** people who host a changed version need not share their changes.
 
 ## 11. Online use runs in the visitor's browser
-Decided with the owner on 2026-12-31; not built yet. The public version will be static files, with conversion and storage in the browser. The alternative, converting on a server, needs accounts, tenant isolation, quotas and custody of other people's books.
-**Cost:** slower imports, tighter memory limits on phones, and books that disappear with the browser's data unless exported.
+Decided with the owner on 2026-12-31; not built yet. The public version will be static files, with conversion in the browser. The alternative, converting on a server, needs accounts, tenant isolation, quotas and custody of other people's books.
+**Cost:** slower imports, tighter memory limits on phones, and work that is lost with the tab unless downloaded.
 **Revisit** if the prototype in [BROWSER_VERSION](../BROWSER_VERSION.md) is too slow or too large.
+
+## 12. A converter, not a library
+Decided by the owner on 2026-12-31. The Studio opens a book, lets you check and change it, and gives you the file. The list of saved books, its database, revision history and data folder were removed. Open books live in memory; pictures and prepared downloads are in a temporary folder that goes when the server stops.
+**Cost:** edits are lost when the server stops, and a book must be converted again to change it later. The Studio says so on its first and last screens.
+**Revisit** if people ask to continue editing later. A project file to download and open again would do, without a library.
+
+## 13. Pages are read on several threads
+Pages do not depend on each other once fonts are named, so up to four threads read text and cut pictures. Results are put back in page order, and the output does not depend on the number of threads. Parsed fonts are shared between pages and dropped every few pages, or at once after a page crashes.
+**Cost:** more memory at once. The limit of four keeps imports inside 1 GiB.
+**Revisit** if a book reaches the memory limit.

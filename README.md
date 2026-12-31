@@ -2,7 +2,7 @@
 
 **Any book. Your design. The web.**
 
-METABIBLOS turns books you have the right to use into structured, editable, responsive websites. It runs on your own computer, needs no account, and the sites it exports work without a connection. Turning books into good HTML is the point; the library that keeps them is an extra.
+METABIBLOS turns books you have the right to use into structured, editable, responsive websites. It runs on your own computer, needs no account, and the sites it exports work without a connection. Open a book, check it, change its look, download it. Nothing is kept after you stop the program.
 
 ![The Design screen, with theme controls beside a live preview](docs/images/studio-design.png)
 
@@ -19,7 +19,9 @@ cd apps/studio && npm ci && cd ../..
 make dev
 ```
 
-Open the private link it prints. Import a book, read it right there, edit it, pick a theme, and export.
+Open the private link it prints. Convert a book, read it right there, edit it, pick a theme, and download it. Books stay open until you stop the program, so download what you want to keep.
+
+On Windows, which has no `make`, run the commands in [DEVELOPMENT](docs/DEVELOPMENT.md#without-make).
 
 ## Use the command line
 
@@ -54,6 +56,7 @@ Anything left out is listed as a warning, on the command line and beside the tex
 
 - Nothing is sent anywhere: no telemetry and no remote images.
 - Files are parsed in a separate process with time and memory limits. Scripts in books are removed.
+- The Studio keeps open books in a private temporary folder and deletes it when it stops. After a crash, the next start deletes it.
 - The Studio listens only on your computer and needs the key in the launch link.
 
 Details: [SECURITY_PRIVACY](docs/SECURITY_PRIVACY.md).

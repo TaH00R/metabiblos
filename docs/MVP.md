@@ -1,20 +1,20 @@
 # MVP — first usable vertical slice
 
 ## Scope
-One local user, browser Studio backed by a local Rust server, CLI sharing the engine. Import EPUB, Markdown/TXT and text-based PDF (basic extraction with visible limitations); edit title/chapter headings/paragraph blocks; select themes, configure font/size/width/colors; preview responsive reader; search chapters; export standalone HTML and offline static ZIP. Save and reopen project. No login, OCR, cloud sync, AI, collaboration, plugin marketplace or arbitrary JS in MVP.
+One local user, browser Studio backed by a local Rust server, CLI sharing the engine. Import EPUB, Markdown/TXT and text-based PDF (basic extraction with visible limitations); edit title/chapter headings/paragraph blocks; select themes, configure font/size/width/colors; preview responsive reader; search chapters; export standalone HTML and offline static ZIP. No saved library. No login, OCR, cloud sync, AI, collaboration, plugin marketplace or arbitrary JS in MVP.
 
 ## User flow and acceptance
 1. Start Studio locally; create project by choosing a supported file. Show file size and conversion progress, cancel, retry and meaningful errors.
 2. Inspect reconstruction: chapter outline, original/source anchors where available, warnings for uncertain layout or missing content. A scan-only PDF yields explicit OCR-needed state, not empty success.
-3. Edit structured content and metadata. Undo/redo in session; durable save and reload preserves changes.
+3. Edit structured content and metadata. Undo/redo while the book is open; a page reload keeps changes.
 4. Theme editor offers six original themes (Paper, Midnight, Academic, Terminal, Sepia, Minimal) with editable readable colors, type settings and navigation.
 5. Reader responsive at 360, 768 and 1440 px, keyboard TOC/search, reduced motion, visible focus, reflow at zoom. No horizontal scroll except bounded code/table containers.
 6. Export a project revision to single HTML or ZIP. Open with networking disabled; text, images, TOC, search and theme render. Test file:// directly and under a static HTTP server.
 7. Import same fixture through CLI; resulting semantic structure matches server conversion after ignoring opaque IDs/timestamps.
-8. Reopen saved book after server restart. Delete removes project and orphaned assets according to retention policy.
+8. Nothing is kept after the server stops: no library, and temporary files are deleted.
 
 ## First vertical slice (must finish before expanding)
-Markdown → MDM → validation → local persist → HTML renderer → CLI → local Studio import/preview/export. Then EPUB with assets and PDF text extraction with diagnostics. Do not delay the end-to-end workflow while pursuing broad format coverage.
+Markdown → MDM → validation → HTML renderer → CLI → local Studio import/preview/export. Then EPUB with assets and PDF text extraction with diagnostics. Do not delay the end-to-end workflow while pursuing broad format coverage.
 
 ## Proposed CLI (contract, not implemented)
 ```bash
