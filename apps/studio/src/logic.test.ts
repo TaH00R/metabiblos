@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as edit from "./edit.ts";
 import { fromNode, isSafeHref, toNode } from "./inline.ts";
+import { wanted } from "./pictures.ts";
 import { readSaved, remember } from "./Read.tsx";
 import type { Block, Book, Inline } from "./types.ts";
 
@@ -151,5 +152,14 @@ describe("editing", () => {
     h = edit.redo(h);
     expect(h.present.metadata.title).toBe("ab");
     expect(edit.record(h, named("z"), null, 1).future).toEqual([]);
+  });
+});
+
+describe("pictures for the book page", () => {
+  it("are found by a plain ID and nothing else", () => {
+    expect(wanted({ mbb: "picture", value: "0b7c-1a" })).toBe("0b7c-1a");
+    for (const value of ["../projects", "a/b", "", 7, undefined]) expect(wanted({ mbb: "picture", value })).toBeNull();
+    expect(wanted({ mbb: "ready" })).toBeNull();
+    expect(wanted(null)).toBeNull();
   });
 });

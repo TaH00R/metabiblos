@@ -48,7 +48,6 @@ pub(crate) fn router(app: Shared) -> Router {
         .route("/api/v1/projects/{id}/preview", post(create_preview))
         .route("/api/v1/projects/{id}/exports", post(create_export))
         .route("/api/v1/previews/{id}", get(preview))
-        .route("/preview-files/{id}/{file}", get(preview_asset))
         .route("/api/v1/exports/{id}/download", get(download))
         .route("/api/v1/themes", get(|| async { Json(json!({"themes": themes()})) }))
         .fallback(|| async { ApiError::not_found() })
@@ -251,12 +250,10 @@ async fn create_preview(State(app): State<Shared>, Path(id): Path<String>, bytes
         let open = app.session.get(&id)?;
         let theme = options.theme.as_ref().unwrap_or(&open.theme);
         let key = new_id();
-        let html = preview_html(&open.book, theme, &|a| {
-            format!("/preview-files/{key}/{}", a.path.trim_start_matches("assets/"))
-        })?;
+        let html = preview_html(&open.book, theme)?;
         let mut previews = lock(&app.previews);
         let revision = open.revision.clone();
-        previews.push_back(Preview { id: key.clone(), html, open });
+        previews.push_back(Preview { id: key.clone(), html });
         while previews.len() > KEEP_PREVIEWS {
             previews.pop_front();
         }
@@ -275,30 +272,11 @@ async fn preview(State(app): State<Shared>, Path(id): Path<String>) -> ApiResult
         (header::CONTENT_TYPE, "text/html; charset=utf-8"),
         (
             header::CONTENT_SECURITY_POLICY,
-            "sandbox allow-scripts; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; \
+            "sandbox allow-scripts; default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; \
              script-src 'unsafe-inline'; frame-ancestors 'self'",
         ),
     ];
     Ok((headers, html).into_response())
-}
-
-/// Pictures for an open preview. The sandboxed page cannot send the session cookie, so the preview's
-/// unguessable ID stands in for it and gives access to this book's pictures only.
-async fn preview_asset(State(app): State<Shared>, Path((id, file)): Path<(String, String)>) -> ApiResult {
-    let found = lock(&app.previews).iter().find(|p| p.id == id).and_then(|p| {
-        let asset = p.open.book.assets.iter().find(|a| a.path.strip_prefix("assets/") == Some(&file))?;
-        Some((p.open.clone(), asset.clone()))
-    });
-    let (open, asset) = found.ok_or_else(ApiError::not_found)?;
-    let mime = asset.mime.clone();
-    let bytes = blocking(move || image(&open, &asset)).await?;
-    let headers = [
-        (header::CONTENT_TYPE, mime),
-        (header::CACHE_CONTROL, "private, max-age=3600".into()),
-        (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox".into()),
-        (header::HeaderName::from_static("cross-origin-resource-policy"), "cross-origin".into()),
-    ];
-    Ok((headers, bytes).into_response())
 }
 
 #[derive(Deserialize)]

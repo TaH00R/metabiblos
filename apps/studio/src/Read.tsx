@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type PreviewStyle } from "./api.ts";
+import { usePictures } from "./pictures.ts";
 import type { Theme } from "./types.ts";
 
 /** What a reader chose last time, per book. The sandboxed page cannot store anything itself. */
@@ -47,6 +48,7 @@ export function Read({ id, theme, save }: { id: string; theme: Theme; save: () =
   const frame = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLElement>(null);
   const first = useRef(theme);
+  usePictures(frame, id);
 
   useEffect(() => {
     let current = true;

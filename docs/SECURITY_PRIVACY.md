@@ -14,7 +14,7 @@ Untrusted PDFs, EPUB/ZIP archives, HTML, metadata, filenames, external URLs and 
 - Dependency audits and SBOM, pinned versions, reproducible build where practical. No unlicensed bundled fonts/models/assets.
 - Secrets from environment/secret store; never commit or log. Logs avoid book text, prompts, user identifiers where unnecessary.
 
-- Preview pictures are the only book content served without the session cookie. Their URL holds a random preview ID, they are limited to that preview's pictures, and the server listens on loopback only.
+- The sandboxed book page makes no requests. It names the picture it needs by ID in a message, and the Studio fetches it with the session cookie, checks that the message came from its own frame, and hands over the bytes. No book content is served without the cookie except the preview page, whose URL holds a random ID.
 
 ## Privacy
 The Studio keeps books only while it runs, in memory and in a temporary folder only the user can open (on Linux and macOS; elsewhere the system's own temporary folder rules apply). Local import and offline export are default. No telemetry without opt-in. AI off by default; cloud processing requires consent describing provider and content shared. Prefer minimum necessary passages, support model/provider disable. Retention and delete policies documented; user can export originals, MDM and annotations. Hosted backups encrypted and tested; deletion eventually removes backup copies per disclosed schedule.

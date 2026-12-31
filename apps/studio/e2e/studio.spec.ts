@@ -142,6 +142,11 @@ test("the preview keeps its size and place while the theme changes", async ({ pa
 test("read in the Studio: chapters, pictures and place are kept", async ({ page, studio }) => {
   expect(studio.url).toBeTruthy();
   await importBook(page, "academic.pdf");
+  // The book page must not ask the server for anything itself: Brave blocks that from a sandboxed frame.
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (r.frame() !== page.mainFrame() && !r.isNavigationRequest() && r.url().startsWith("http")) asked.push(r.url());
+  });
   await page.getByRole("link", { name: "Read", exact: true }).click();
   const book = page.frameLocator('iframe[title="Book"]');
   await expect(book.getByRole("heading", { level: 1 })).toBeVisible();
@@ -149,6 +154,12 @@ test("read in the Studio: chapters, pictures and place are kept", async ({ page,
   const picture = book.locator("figure img").first();
   await picture.scrollIntoViewIfNeeded();
   await expect.poll(() => picture.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(50);
+  await page.getByRole("link", { name: "Design", exact: true }).click();
+  const designed = page.frameLocator('iframe[title="Book preview"]').locator("figure img").first();
+  await designed.scrollIntoViewIfNeeded();
+  await expect.poll(() => designed.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(50);
+  expect(asked).toEqual([]);
+  await page.getByRole("link", { name: "Read", exact: true }).click();
 
   await book.getByRole("button", { name: "Text", exact: true }).click();
   await book.getByRole("button", { name: "Larger text" }).click();

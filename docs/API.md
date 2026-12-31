@@ -44,6 +44,6 @@ Everything in the table is implemented in `apps/server`, plus `GET /api/v1/previ
 - **Exports** are kept until the server stops, the book is closed, or 20 newer exports exist. Downloads are always `application/octet-stream` attachments.
 - An OpenAPI file is not generated yet. The contract is covered by `apps/cli/tests/http.rs`.
 - **Preview** takes an optional `theme`. With `styleOnly: true` it returns `css` and `bodyClass` instead of a URL; the Studio posts these to the open preview so it changes without a reload.
-- **Preview pictures** are served at `/preview-files/{previewId}/{hash}.{ext}` without the session cookie, because the sandboxed preview has no origin and sends none. The random preview ID is the key, and only pictures of that preview's book are served.
+- **Preview pictures** are not requested by the preview page, because browsers such as Brave block requests from a sandboxed frame. The page posts `{mbb: "picture", value: assetId}` to the Studio, which answers with `{picture, type, bytes}` from the asset route.
 - **Preview messages.** The page posts `{mbb: "ready"}` when loaded and `{mbb: name, value}` when the reader changes `size`, `leading`, `mode` or `place:…`. The Studio answers "ready" with `{restore: {size, leading, mode, place}}` and stores these in the browser, not on the server.
 - **Theme fields** added since the first version all have defaults, so older themes load: `align`, `hyphenate`, `dropCaps`, `headingScale`, `letterSpacing`, `figures`, `figureWidth`, `adaptPictures`, `links`, `titlePage`, `reading`, `contents`.

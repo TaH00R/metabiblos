@@ -44,7 +44,6 @@ pub(crate) struct App {
 pub(crate) struct Preview {
     pub id: String,
     pub html: String,
-    pub open: session::Open,
 }
 
 pub(crate) type Shared = Arc<App>;

@@ -17,7 +17,7 @@ The local version (`metabiblos serve` and the command line) stays. Both use the 
 | Sandbox (`crates/core`) | Subprocess with memory and time limits | Web Worker that the page can terminate; not this crate |
 | Open books (`apps/server/src/session.rs`) | In memory, with pictures in a temporary folder | In the page's memory |
 | API (`apps/server`) | HTTP, called from `apps/studio/src/api.ts` | A second implementation behind the same functions as `api.ts` |
-| Preview and Read | Page at `/api/v1/previews/…`, pictures at `/preview-files/…` | Undecided. A sandboxed frame has its own origin, so blob URLs made by the Studio may not load in it |
+| Preview and Read | Page at `/api/v1/previews/…`, pictures handed over by message (`apps/studio/src/pictures.ts`) | The same messages work without a server; the page itself still needs a way into the frame, such as `srcdoc` |
 
 ## Known obstacles
 - **Crash handling.** `pdf.rs`, `pdf_text.rs`, `pdf_symbols.rs` and `pdf_image.rs` use `catch_unwind` so that one bad page does not lose the book. WebAssembly builds normally abort on a panic. One option: restart the worker and skip the page that failed.

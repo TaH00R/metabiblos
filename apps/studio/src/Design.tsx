@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type PreviewStyle } from "./api.ts";
+import { usePictures } from "./pictures.ts";
 import type { Theme } from "./types.ts";
 
 const COLORS: [keyof Theme["colors"], string][] = [
@@ -267,7 +268,7 @@ export function Design({ id, theme: saved, onChange, save }: Props) {
             The preview could not be made. {error}
           </div>
         )}
-        {url ? <Frame url={url} width={width} style={style} /> : !error && <p role="status">Preparing preview…</p>}
+        {url ? <Frame book={id} url={url} width={width} style={style} /> : !error && <p role="status">Preparing preview…</p>}
       </main>
     </div>
   );
@@ -286,8 +287,9 @@ function Swatch({ theme }: { theme: Theme }) {
 }
 
 /** Shows the page at a true device width, scaled down when the window is narrower. */
-function Frame({ url, width, style }: { url: string; width: number; style: PreviewStyle | null }) {
+function Frame({ book, url, width, style }: { book: string; url: string; width: number; style: PreviewStyle | null }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  usePictures(frame, book);
   // The sandboxed page has no origin to name, and a theme is not a secret.
   const restyle = () => style && frame.current?.contentWindow?.postMessage(style, "*");
   useEffect(() => {

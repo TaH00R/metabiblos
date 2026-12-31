@@ -261,14 +261,13 @@ pub fn single_html(book: &Book, theme: &Theme, read: &AssetReader) -> Result<Str
     Ok(html)
 }
 
-/// The whole book as a page inside the Studio. Pictures are loaded from `image` when they come into
-/// view, and the framing page may replace the theme or restore a place without a reload.
-pub fn preview_html(
-    book: &Book,
-    theme: &Theme,
-    image: &dyn Fn(&Asset) -> String,
-) -> Result<String, RenderError> {
-    single(book, theme, image, true)
+/// The whole book as a page inside the Studio. The framing page may replace the theme or restore a
+/// place without a reload. It also hands over pictures when they come into view: the page makes no
+/// requests of its own, because browsers may block those from a sandboxed frame.
+pub fn preview_html(book: &Book, theme: &Theme) -> Result<String, RenderError> {
+    // An empty picture that keeps the space free and names the real one.
+    let empty = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E";
+    single(book, theme, &|asset| format!("{empty}#{}", asset.id), true)
 }
 
 /// Stylesheet and body class that `preview_html` accepts as a new theme.
@@ -279,7 +278,7 @@ pub fn preview_style(theme: &Theme) -> Result<(String, String), RenderError> {
 
 /// Talks to the framing page, which keeps the reader's place and settings because a sandboxed page
 /// has no storage of its own.
-const PREVIEW_JS: &str = r#"MBB.hook = function (name, value) { parent.postMessage({ mbb: name, value: value }, "*"); };
+const PREVIEW_JS: &str = r##"MBB.hook = function (name, value) { parent.postMessage({ mbb: name, value: value }, "*"); };
 addEventListener("message", function (e) {
   if (e.source !== parent || !e.data) return;
   if (e.data.restore) MBB.restore(e.data.restore);
@@ -293,7 +292,31 @@ addEventListener("message", function (e) {
   MBB.themed();
   if (scrollY > 0 && at) scrollBy({ top: at.getBoundingClientRect().top - top, behavior: "instant" });
 });
-parent.postMessage({ mbb: "ready" }, "*");"#;
+var shown = {};
+var waiting = {};
+function picture(img) {
+  var id = img.src.split("#")[1];
+  if (shown[id]) { img.src = shown[id]; return; }
+  if (waiting[id]) { waiting[id].push(img); return; }
+  waiting[id] = [img];
+  parent.postMessage({ mbb: "picture", value: id }, "*");
+}
+addEventListener("message", function (e) {
+  if (e.source !== parent || !e.data || !(e.data.bytes instanceof ArrayBuffer)) return;
+  var id = e.data.picture;
+  shown[id] = URL.createObjectURL(new Blob([e.data.bytes], { type: e.data.type }));
+  (waiting[id] || []).forEach(function (img) { img.src = shown[id]; });
+  delete waiting[id];
+});
+var near = new IntersectionObserver(function (entries) {
+  entries.forEach(function (entry) {
+    if (!entry.isIntersecting) return;
+    near.unobserve(entry.target);
+    picture(entry.target);
+  });
+}, { rootMargin: "1200px" });
+document.querySelectorAll("main img").forEach(function (img) { near.observe(img); });
+parent.postMessage({ mbb: "ready" }, "*");"##;
 
 fn single(
     book: &Book,
@@ -312,8 +335,7 @@ fn single(
     let mut scripts = csp_hash(READER_JS);
     let mut tail = format!("<script>{READER_JS}</script>\n");
     let mut styles = csp_hash(&css);
-    // The server sends the preview's own, narrower policy for pictures.
-    let images = if preview { "*" } else { "data:" };
+    let images = if preview { "data: blob:" } else { "data:" };
     if preview {
         let _ = write!(scripts, " {}", csp_hash(PREVIEW_JS));
         let _ = writeln!(tail, "<script>{PREVIEW_JS}</script>");
