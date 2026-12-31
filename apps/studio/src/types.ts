@@ -38,7 +38,7 @@ export type BlockContent =
   | { type: "quote"; blocks: Block[] }
   | { type: "list"; ordered: boolean; start: number; items: ListItem[] }
   | { type: "code"; language: string; text: string }
-  | { type: "equation"; latex: string; display: boolean }
+  | { type: "equation"; latex: string; display: boolean; assetId?: string; alt?: string }
   | { type: "figure"; assetId: string; alt: string; decorative: boolean; caption: Inline[] }
   | { type: "table"; caption: Inline[]; rows: Cell[][] }
   | { type: "footnote"; label: string; blocks: Block[] }
@@ -55,6 +55,8 @@ export type Block = BlockContent & {
 export interface Chapter {
   id: string;
   title: string;
+  /** Title of the part of the book that begins with this chapter. */
+  part?: string;
   blocks: Block[];
   provenance: Provenance[];
 }
@@ -85,7 +87,7 @@ export interface Book {
   diagnostics: Diagnostic[];
 }
 
-export const FONTS = ["serif", "humanist", "slab", "sans", "mono"] as const;
+export const FONTS = ["serif", "classic", "humanist", "slab", "sans", "rounded", "mono"] as const;
 export type Font = (typeof FONTS)[number];
 
 export interface Theme {
@@ -105,6 +107,18 @@ export interface Theme {
   paragraphs: "spaced" | "indented";
   headings: "plain" | "centered" | "ruled" | "prompt" | "caps";
   navigation: "sidebar" | "drawer";
+  align: "start" | "justify";
+  hyphenate: boolean;
+  dropCaps: boolean;
+  headingScale: number;
+  letterSpacing: number;
+  figures: "plain" | "framed" | "card";
+  figureWidth: number;
+  adaptPictures: boolean;
+  links: "underlined" | "plain";
+  titlePage: "plain" | "centered" | "band";
+  reading: "scroll" | "chapters";
+  contents: "sections" | "chapters";
 }
 
 export interface ProjectSummary {

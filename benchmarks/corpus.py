@@ -40,7 +40,12 @@ def score(path):
     def walk(blocks):
         for b in blocks:
             kinds[b["type"]] += 1
-            text.append(b.get("text") or inline(b.get("inlines", [])))
+            # Pictures cut from the page carry their words as a description.
+            text.append(b.get("text") or inline(b.get("inlines", [])) or b.get("alt") or "")
+            text.append(inline(b.get("caption", [])))
+            for row in b.get("rows", []):
+                text.append(" ".join(inline(cell.get("inlines", [])) for cell in row))
+            walk(b.get("blocks", []))
             for item in b.get("items", []):
                 walk(item["blocks"])
 

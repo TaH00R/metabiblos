@@ -115,6 +115,21 @@ input.chapter-title:hover, input.chapter-title:focus { border-color: var(--line)
 .issues .warning { border-color: var(--accent); }
 .issues .error { border-color: var(--error); }
 
+.chapters .part { font: 600 0.85rem/1.3 var(--serif); color: var(--quiet); padding: 1rem 0.7rem 0.3rem; overflow-wrap: anywhere; }
+.chapters .sections { margin: 0 0 0.5rem 0.9rem; }
+.chapters .sections button { font-size: 0.85rem; font-weight: 400; min-height: 0; padding: 0.2rem 0.6rem; color: var(--quiet); }
+.chapters .sections .deep button { padding-inline-start: 1.5rem; }
+.part-title { display: block; margin-top: 0.8rem; font-size: 0.9rem; color: var(--quiet); }
+/* Formulas are dark ink on nothing. */
+.page .formula > img { background: #fff; padding: 0.5rem; max-height: 24rem; }
+
+/* Read */
+.read { position: relative; height: calc(100vh - 3.5rem); display: flex; flex-direction: column; background: var(--canvas); }
+.read iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+.read .notice, .read > p { margin: 1rem; }
+.read .full { position: absolute; inset: auto 1.25rem 1rem auto; opacity: 0.85; }
+.books .read-link { flex: none; border: 1px solid var(--line); border-radius: 0.3rem; padding: 0.35rem 0.7rem; background: var(--sheet); }
+
 /* Design and export */
 .design { display: grid; grid-template: minmax(0, 1fr) / 20rem minmax(0, 1fr); height: calc(100vh - 3.5rem); }
 .controls { overflow: auto; padding: 1rem; }

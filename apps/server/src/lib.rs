@@ -36,7 +36,15 @@ pub(crate) struct App {
     pub port: u16,
     pub jobs: jobs::Jobs,
     /// Rendered previews, newest last.
-    pub previews: Mutex<VecDeque<(String, String)>>,
+    pub previews: Mutex<VecDeque<Preview>>,
+}
+
+/// A rendered book, kept until newer ones push it out.
+pub(crate) struct Preview {
+    pub id: String,
+    pub project: String,
+    pub html: String,
+    pub assets: Vec<metabiblos_model::Asset>,
 }
 
 pub(crate) type Shared = Arc<App>;

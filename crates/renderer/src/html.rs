@@ -18,6 +18,18 @@ pub(crate) fn escape(text: &str) -> String {
     out
 }
 
+/// Widths of formula pictures come in steps of a fifth of an em, because the page's policy does not
+/// allow inline styles. See `formula_css`.
+const FORMULA_STEPS: u32 = 300;
+
+fn formula_width(pixels: u32) -> u32 {
+    (pixels * 5).div_ceil(EQUATION_PIXELS_PER_EM).clamp(1, FORMULA_STEPS)
+}
+
+pub(crate) fn formula_css() -> String {
+    (1..=FORMULA_STEPS).map(|n| format!(".e{n}{{width:{}.{}em}}", n / 5, n % 5 * 2)).collect()
+}
+
 /// Where an asset or block lives in the output, which differs between a site and a single file.
 pub(crate) struct Places<'a> {
     pub image: &'a dyn Fn(&Asset) -> String,
@@ -63,9 +75,16 @@ impl<'a> Writer<'a> {
     pub fn chapter(&mut self, chapter: &'a Chapter) {
         self.open_levels.clear();
         let level = self.base_level;
+        let part = chapter
+            .part
+            .as_ref()
+            // A part's own opening page already says it.
+            .filter(|p| p.trim() != chapter.title.trim())
+            .map(|p| format!("<p class=\"part\">{}</p>\n", escape(p)))
+            .unwrap_or_default();
         let _ = write!(
             self.out,
-            "<section class=\"chapter\" id=\"{id}\" aria-labelledby=\"{id}-title\">\n<h{level} class=\"chapter-title\" id=\"{id}-title\" tabindex=\"-1\">{title}</h{level}>\n",
+            "<section class=\"chapter\" id=\"{id}\" aria-labelledby=\"{id}-title\">\n{part}<h{level} class=\"chapter-title\" id=\"{id}-title\" tabindex=\"-1\">{title}</h{level}>\n",
             id = escape(&chapter.id),
             title = escape(&chapter.title),
         );
@@ -144,6 +163,20 @@ impl<'a> Writer<'a> {
                     escape(text)
                 );
             }
+            BlockKind::Equation { asset_id: Some(asset), alt, .. } => {
+                let _ = write!(self.out, "<div class=\"formula\" id=\"{id}\">");
+                if let Some(asset) = self.assets.get(asset.as_str()) {
+                    let (w, h) = (asset.width.unwrap_or(1), asset.height.unwrap_or(1));
+                    let _ = write!(
+                        self.out,
+                        "<img class=\"e{}\" src=\"{}\" alt=\"{}\" width=\"{w}\" height=\"{h}\" loading=\"lazy\">",
+                        formula_width(w),
+                        escape(&(self.places.image)(asset)),
+                        escape(alt.as_deref().unwrap_or_default())
+                    );
+                }
+                self.out.push_str("</div>\n");
+            }
             BlockKind::Equation { latex, .. } => {
                 let _ = writeln!(
                     self.out,
@@ -163,7 +196,7 @@ impl<'a> Writer<'a> {
                     if let (Some(w), Some(h)) = (asset.width, asset.height) {
                         let _ = write!(self.out, " width=\"{w}\" height=\"{h}\"");
                     }
-                    self.out.push('>');
+                    self.out.push_str(" loading=\"lazy\">");
                 }
                 if !caption.is_empty() {
                     self.out.push_str("<figcaption>");

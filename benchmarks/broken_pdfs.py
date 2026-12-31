@@ -34,9 +34,9 @@ files = sorted(args.dir.glob("*.pdf"))
 
 
 def text_of(value):
-    """Words in every text field of the document."""
+    """Words in every text field of the document, including the descriptions of pictures cut from pages."""
     if isinstance(value, dict):
-        own = [value[k] for k in ("value", "text", "latex") if isinstance(value.get(k), str)]
+        own = [value[k] for k in ("value", "text", "latex", "alt") if isinstance(value.get(k), str)]
         return sum(len(t.split()) for t in own) + sum(text_of(v) for v in value.values() if isinstance(v, (dict, list)))
     return sum(map(text_of, value)) if isinstance(value, list) else 0
 

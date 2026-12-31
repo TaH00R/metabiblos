@@ -5,7 +5,7 @@ Untrusted PDFs, EPUB/ZIP archives, HTML, metadata, filenames, external URLs and 
 
 ## Required controls
 - Detect type with bounded probes; deny encryption/DRM bypass; reject malformed archive names, absolute paths, symlinks, duplicate canonical names and traversal.
-- Limit compressed and expanded bytes, entry count, nesting, image dimensions, parse time, memory, worker concurrency, output size and total disk usage. Proposed initial configurable caps: 50 MiB input, 250 MiB expanded, 5,000 entries, 60s worker timeout, 512 MiB worker memory; validate with corpus and adjust. Limits must actually be enforced, not merely config fields.
+- Limit compressed and expanded bytes, entry count, nesting, image dimensions, parse time, memory, worker concurrency, output size and total disk usage. Proposed initial configurable caps: 50 MiB input, 250 MiB expanded, 5,000 entries, 60s worker timeout, 512 MiB worker memory; validate with corpus and adjust. Limits must actually be enforced, not merely config fields. Implemented: 60 s and 1 GiB per import (Linux), raised from 512 MiB when PDF pages began to be drawn for their pictures.
 - Run risky parsing in subprocess with minimal privileges, no network, restricted workspace; hosted workers require OS/container isolation, no host sockets/secrets, resource enforcement.
 - Disable external entity resolution and remote asset loading by default. URL import later needs allowlisted schemes, private/link-local/loopback/metadata IP block, redirect and DNS rebinding protection, bounded streaming; never execute remote JS.
 - Escape content in renderer; sanitize links (no javascript/data except controlled image uses), HTML/CSS; reject executable SVG or rasterize in isolation. CSP and sandbox preview; avoid inline script where possible; generated offline script fixed and trusted with safe JSON escaping.
@@ -13,6 +13,8 @@ Untrusted PDFs, EPUB/ZIP archives, HTML, metadata, filenames, external URLs and 
 - Separate artifacts by owner and project; unpredictable IDs not authorization. Downloads as attachments with safe filename/MIME.
 - Dependency audits and SBOM, pinned versions, reproducible build where practical. No unlicensed bundled fonts/models/assets.
 - Secrets from environment/secret store; never commit or log. Logs avoid book text, prompts, user identifiers where unnecessary.
+
+- Preview pictures are the only book content served without the session cookie. Their URL holds a random preview ID, they are limited to that preview's pictures, and the server listens on loopback only.
 
 ## Privacy
 Local import and offline export are default. No telemetry without opt-in. AI off by default; cloud processing requires consent describing provider and content shared. Prefer minimum necessary passages, support model/provider disable. Retention and delete policies documented; user can export originals, MDM and annotations. Hosted backups encrypted and tested; deletion eventually removes backup copies per disclosed schedule.

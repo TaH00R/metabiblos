@@ -34,7 +34,7 @@ test("import, edit, undo, save, restart and export", async ({ page, studio, tmp 
   await expect(page.getByText("All changes saved")).toBeVisible();
 
   await studio.restart();
-  await page.getByRole("link", { name: /Harbour & Tide/ }).click();
+  await page.getByRole("link", { name: /^Harbour & Tide/ }).click();
   await expect(page.getByLabel("Chapter title")).toHaveValue("The Old Harbour");
   await expect(page.getByRole("textbox", { name: "Paragraph text" }).first()).toContainText("Long ago,");
 
@@ -76,9 +76,9 @@ test("import problems are explained and recoverable", async ({ page, studio }) =
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(page.getByText("No books yet")).toBeVisible();
   await importBook(page, "sample.pdf");
-  await expect(page.getByText("Pictures on page 4 were not extracted.", { exact: false })).toBeVisible();
+  await expect(page.getByText("No readable text on page 4; shown as pictures", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "The Second Light" }).click();
-  await expect(page.getByText("Source page 4 is not included.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Page 4 of the original" })).toBeVisible();
 });
 
 test("theme changes preview live and are saved; unreadable colors are refused", async ({ page, studio }) => {
@@ -95,6 +95,10 @@ test("theme changes preview live and are saved; unreadable colors are refused", 
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByLabel(/Text size/).fill("22");
   await expect.poll(() => page.frameLocator("iframe").locator("body").evaluate((b) => getComputedStyle(b).fontSize)).toBe("22px");
+  await page.getByLabel("Alignment").selectOption("justify");
+  await page.getByLabel(/Heading size/).fill("130");
+  await page.getByLabel(/^Reading/).selectOption("chapters");
+  await expect(page.frameLocator("iframe").locator("body")).toHaveClass(/justify.*paged|paged.*justify/);
   await expect(page.getByText("All changes saved")).toBeVisible();
   await expectAccessible(page);
 
@@ -103,7 +107,7 @@ test("theme changes preview live and are saved; unreadable colors are refused", 
   expect(await frame?.evaluate(() => origin)).toBe("null");
 
   await studio.restart();
-  await page.getByRole("link", { name: /Small Atlas/ }).click();
+  await page.getByRole("link", { name: /^A Small Atlas/ }).click();
   await page.getByRole("link", { name: "Design" }).click();
   await expect(page.getByRole("button", { name: "Midnight", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel(/Text size: 22/)).toBeVisible();
@@ -135,6 +139,55 @@ test("the preview keeps its size and place while the theme changes", async ({ pa
   await expect.poll(() => frame.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(16, 20, 31)");
   expect(await frame.evaluate(() => scrollY)).toBeGreaterThan(100);
   expect(reloads).toBe(0);
+});
+
+test("read in the Studio: chapters, pictures and place are kept", async ({ page, studio }) => {
+  expect(studio.url).toBeTruthy();
+  await importBook(page, "academic.pdf");
+  await page.getByRole("link", { name: "Read", exact: true }).click();
+  const book = page.frameLocator('iframe[title="Book"]');
+  await expect(book.getByRole("heading", { level: 1 })).toBeVisible();
+  // Pictures load inside the sandbox.
+  const picture = book.locator("figure img").first();
+  await picture.scrollIntoViewIfNeeded();
+  await expect.poll(() => picture.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(50);
+
+  await book.getByRole("button", { name: "Text", exact: true }).click();
+  await book.getByRole("button", { name: "Larger text" }).click();
+  await book.locator("#mode").click();
+  await page.keyboard.press("Escape");
+  await book.locator('.pager a[rel="next"]').click();
+  const shown = () => book.locator(".chapter.here .chapter-title").textContent();
+  const title = await shown();
+  expect(title).toBeTruthy();
+  await expectAccessible(page);
+
+  // The same place, size and mode come back.
+  await page.getByRole("link", { name: "Library" }).click();
+  await page.reload();
+  await page.getByRole("link", { name: /^Read / }).click();
+  await expect(book.locator("body")).toHaveClass(/paged/);
+  expect(await shown()).toBe(title);
+  expect(await book.locator("html").evaluate((h) => h.style.getPropertyValue("--zoom"))).toBe("1.1");
+});
+
+test("chapters can be split, joined and grouped into parts", async ({ page, studio }) => {
+  expect(studio.url).toBeTruthy();
+  await importBook(page, "academic.pdf");
+  const chapters = page.getByRole("navigation", { name: "Chapters" });
+  await expect(chapters.locator(".part").first()).toHaveText("Part I: Light");
+  await chapters.getByRole("button", { name: "2 Lenses" }).click();
+  await chapters.getByRole("button", { name: "Bending", exact: true }).click();
+  await page.getByRole("button", { name: "Start chapter here" }).click();
+  await expect(page.getByLabel("Chapter title")).toHaveValue("Bending");
+  await page.getByLabel("Part that begins here").fill("Part Ib");
+  await expect(chapters.getByText("Part Ib")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Join to previous chapter" })).toBeDisabled();
+  await page.getByLabel("Part that begins here").fill("");
+  await expect(page.getByText("All changes saved")).toBeVisible();
+  await page.getByRole("button", { name: "Join to previous chapter" }).click();
+  await expect(chapters.getByRole("list", { name: "Sections" }).getByRole("button", { name: "Bending", exact: true })).toBeVisible();
+  await expect(page.getByText("All changes saved")).toBeVisible();
 });
 
 test("a second window cannot silently overwrite the first", async ({ page, studio, context }) => {
@@ -214,10 +267,10 @@ test("screens are accessible and fit at 360, 768 and 1440", async ({ page, studi
   }
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const tab of ["edit", "design", "export"]) {
+    for (const tab of ["read", "edit", "design", "export"]) {
       await page.goto(`${base}/${tab}`);
       await expect(page.getByRole("link", { name: "Library" })).toBeVisible();
-      if (tab === "design") await expect(page.locator("iframe")).toBeVisible();
+      if (tab === "design" || tab === "read") await expect(page.locator("iframe")).toBeVisible();
       expect(await noSidewaysScroll(page), `${tab} at ${width}`).toBe(true);
       await page.screenshot({ path: `test-results/shots/studio-${tab}-${width}.png` });
     }
@@ -230,5 +283,5 @@ test("screens are accessible and fit at 360, 768 and 1440", async ({ page, studi
 });
 
 test("the CLI reads a project the same way", () => {
-  expect(execFileSync(BIN, ["themes"]).toString().trim().split("\n")).toHaveLength(6);
+  expect(execFileSync(BIN, ["themes"]).toString().trim().split("\n")).toHaveLength(10);
 });

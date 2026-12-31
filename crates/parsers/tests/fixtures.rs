@@ -227,3 +227,52 @@ fn broken_pdfs_keep_working() {
         .collect();
     assert!(changed.is_empty(), "{changed:#?}");
 }
+
+#[test]
+fn golden_academic_pdf() {
+    golden("academic.pdf");
+}
+
+#[test]
+fn academic_pdf_keeps_figures_formulas_tables_notes_and_parts() {
+    let out = run("academic.pdf").unwrap();
+    let chapters = &out.book.chapters;
+    let titles: Vec<_> = chapters.iter().map(|c| (c.part.as_deref(), c.title.as_str())).collect();
+    assert!(titles.contains(&(None, "2 Lenses")), "{titles:?}");
+    let blocks: Vec<&Block> = chapters.iter().flat_map(|c| &c.blocks).collect();
+    let picture = |id: &str| out.book.assets.iter().find(|a| a.id == id).unwrap();
+
+    let figure = blocks.iter().find(|b| matches!(b.kind, BlockKind::Figure { .. })).unwrap();
+    let BlockKind::Figure { asset_id, caption, .. } = &figure.kind else { unreachable!() };
+    assert_eq!(inline_text(caption), "Figure 1.1 A ray meets a curved mirror.");
+    assert!(picture(asset_id).width.unwrap() > 400, "cut at reading size");
+
+    let formula = blocks.iter().find(|b| matches!(b.kind, BlockKind::Equation { .. })).unwrap();
+    let BlockKind::Equation { asset_id, alt, .. } = &formula.kind else { unreachable!() };
+    assert_eq!(alt.as_deref(), Some("B = L / (a + b + c) (1.1)"));
+    picture(asset_id.as_deref().unwrap());
+
+    let json = serde_json::to_string(&out.book).unwrap();
+    for target in [figure, formula] {
+        assert!(json.contains(&format!("\"href\":\"#{}\"", target.id)), "mentions become links");
+    }
+    let note = blocks.iter().find(|b| matches!(b.kind, BlockKind::Footnote { .. })).unwrap();
+    assert!(json.contains(&format!("\"target\":\"{}\"", note.id)));
+
+    let rows = blocks.iter().find_map(|b| match &b.kind {
+        BlockKind::Table { rows, .. } => Some(rows),
+        _ => None,
+    });
+    let rows: Vec<Vec<String>> =
+        rows.unwrap().iter().map(|r| r.iter().map(|c| inline_text(&c.inlines)).collect()).collect();
+    assert_eq!(rows.len(), 4);
+    assert_eq!(rows[2], ["Flint glass", "1.62"]);
+    // Text after the table stays outside it, as a numbered list.
+    assert!(
+        blocks
+            .iter()
+            .any(|b| matches!(&b.kind, BlockKind::List { ordered: true, items, .. } if items.len() == 3))
+    );
+    // "well-" ends a line, and the book writes "well-made" elsewhere.
+    assert!(json.contains("every keeper of a well-made tower"));
+}

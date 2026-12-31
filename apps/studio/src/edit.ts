@@ -1,5 +1,5 @@
 // Pure document edits. Nothing here mutates its input, so undo is just keeping old documents.
-import type { Block, BlockContent, Book, Inline } from "./types.ts";
+import type { Block, BlockContent, Book, Chapter, Inline } from "./types.ts";
 
 /** Rewrites the block with this ID, wherever it is nested. Return [] to delete it. */
 export function mapBlock(blocks: Block[], id: string, change: (block: Block) => Block[]): Block[] {
@@ -94,9 +94,104 @@ export function swap<T>(items: T[], a: number, b: number): T[] {
   return items.map((item, i) => (i === a ? second : i === b ? first : item));
 }
 
+/** Sets or clears the title of the part that begins with a chapter. */
+function withPart(chapter: Chapter, part: string | undefined): Chapter {
+  if (chapter.part === part) return chapter;
+  const next = { ...chapter };
+  if (part) next.part = part;
+  else delete next.part;
+  return next;
+}
+
+export function setPart(book: Book, id: string, part: string): Book {
+  return { ...book, chapters: book.chapters.map((c) => (c.id === id ? withPart(c, part.trim() ? part : undefined) : c)) };
+}
+
+/** Moves a chapter past its neighbor. Parts keep beginning at the same position. */
+export function moveChapter(book: Book, index: number, by: -1 | 1): Book {
+  const chapters = swap(book.chapters, index, index + by);
+  if (chapters === book.chapters) return book;
+  return { ...book, chapters: chapters.map((c, i) => withPart(c, book.chapters[i]?.part)) };
+}
+
 export function deleteChapter(book: Book, id: string): Book {
   if (book.chapters.length < 2) return book;
-  return repairReferences({ ...book, chapters: book.chapters.filter((c) => c.id !== id) });
+  const at = book.chapters.findIndex((c) => c.id === id);
+  const part = book.chapters[at]?.part;
+  // The rest of a part keeps its title.
+  const chapters = book.chapters.flatMap((c, i) => (i === at ? [] : [i === at + 1 && part && !c.part ? withPart(c, part) : c]));
+  return repairReferences({ ...book, chapters });
+}
+
+/** Block IDs of the notes these blocks mention. */
+function mentioned(blocks: Block[]): Set<string> {
+  const out = new Set<string>();
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === "object") {
+      const o = value as { type?: unknown; target?: unknown };
+      if (o.type === "footnoteRef" && typeof o.target === "string") out.add(o.target);
+      Object.values(value).forEach(visit);
+    }
+  };
+  visit(blocks);
+  return out;
+}
+
+/**
+ * Starts a new chapter at a top-level block. A heading becomes the chapter's title and passes on its
+ * ID, so links to it still work. Notes stay with the text that mentions them.
+ */
+export function splitChapter(book: Book, chapterId: string, blockId: string, newId: string): Book {
+  const index = book.chapters.findIndex((c) => c.id === chapterId);
+  const chapter = book.chapters[index];
+  const at = chapter?.blocks.findIndex((b) => b.id === blockId) ?? -1;
+  const start = chapter?.blocks[at];
+  if (!chapter || !start || at < 1) return book;
+  const before = chapter.blocks.slice(0, at);
+  const heading = start.type === "heading" ? plainText(start.inlines).trim() : "";
+  const after = chapter.blocks.slice(heading ? at + 1 : at);
+  const isNote = (b: Block) => b.type === "footnote";
+  const early = mentioned(before.filter((b) => !isNote(b)));
+  const late = mentioned(after.filter((b) => !isNote(b)));
+  const notes = {
+    first: [...before.filter((b) => isNote(b) && (early.has(b.id) || !late.has(b.id))), ...after.filter((b) => isNote(b) && early.has(b.id))],
+    second: [...before.filter((b) => isNote(b) && !early.has(b.id) && late.has(b.id)), ...after.filter((b) => isNote(b) && !early.has(b.id))],
+  };
+  const keep = (blocks: Block[], own: Block[]) => [
+    ...blocks.filter((b) => !isNote(b) || own.includes(b)),
+    ...own.filter((b) => !blocks.includes(b)),
+  ];
+  const first = keep(before, notes.first);
+  const second = keep(after, notes.second);
+  const next: Chapter = {
+    id: heading ? start.id : newId,
+    title: heading || `${chapter.title} (continued)`,
+    blocks: second,
+    provenance: start.provenance,
+  };
+  return {
+    ...book,
+    chapters: book.chapters.flatMap((c, i) => (i === index ? [{ ...c, blocks: first }, next] : [c])),
+  };
+}
+
+/** Joins a chapter to the one before it. Its title stays as a heading with the same ID. */
+export function mergeChapter(book: Book, id: string): Book {
+  const index = book.chapters.findIndex((c) => c.id === id);
+  const chapter = book.chapters[index];
+  const previous = book.chapters[index - 1];
+  if (!chapter || !previous) return book;
+  const title: Block = {
+    type: "heading",
+    level: 1,
+    inlines: [{ type: "text", value: chapter.title }],
+    id: chapter.id,
+    origin: chapter.provenance.length ? "edited" : "authored",
+    provenance: chapter.provenance,
+  };
+  const merged = { ...previous, blocks: [...previous.blocks, title, ...chapter.blocks] };
+  return { ...book, chapters: book.chapters.flatMap((c, i) => (i === index ? [] : [i === index - 1 ? merged : c])) };
 }
 
 export function walk(blocks: Block[], visit: (block: Block) => void): void {
@@ -177,6 +272,7 @@ export function problem(book: Book): string | null {
     walk(chapter.blocks, (b) => {
       if (b.type === "figure" && !b.alt.trim() && !b.decorative)
         found ??= `An image in "${chapter.title}" needs a description, or mark it decorative.`;
+      if (b.type === "equation" && b.assetId && !b.alt?.trim()) found ??= `A formula in "${chapter.title}" needs a text version.`;
     });
     if (found) return found;
   }

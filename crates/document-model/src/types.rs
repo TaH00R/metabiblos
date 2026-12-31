@@ -56,6 +56,9 @@ pub struct Source {
 pub struct Chapter {
     pub id: String,
     pub title: String,
+    /// Title of the part of the book that begins with this chapter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
     pub blocks: Vec<Block>,
     #[serde(default)]
     pub provenance: Vec<Provenance>,
@@ -85,6 +88,10 @@ pub struct Block {
     pub provenance: Vec<Provenance>,
 }
 
+/// Pictures of formulas are stored at this many pixels per em of the surrounding text, so they can
+/// be shown at the size of the text around them.
+pub const EQUATION_PIXELS_PER_EM: u32 = 36;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum BlockKind {
@@ -109,10 +116,17 @@ pub enum BlockKind {
         language: String,
         text: String,
     },
+    /// TeX source, or a picture of the formula as printed when the source has no TeX.
     Equation {
         latex: String,
         #[serde(default)]
         display: bool,
+        /// Picture at [`EQUATION_PIXELS_PER_EM`]. Shown instead of `latex`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asset_id: Option<String>,
+        /// The formula in words or plain symbols. Required with a picture.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        alt: Option<String>,
     },
     Figure {
         asset_id: String,
@@ -268,6 +282,12 @@ pub struct Diagnostic {
     pub source_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub block_id: Option<String>,
+}
+
+impl Chapter {
+    pub fn new(id: String, title: impl Into<String>, provenance: Vec<Provenance>) -> Self {
+        Self { id, title: title.into(), part: None, blocks: vec![], provenance }
+    }
 }
 
 impl Block {

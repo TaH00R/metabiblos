@@ -13,7 +13,15 @@ Follows Keep a Changelog-style sections; dates are used only for releases.
 - Projects with revisions, conflict detection and crash-safe saves.
 - Product scope, architecture, security and testing documents.
 
+- Pictures, diagrams, display formulas, ruled tables, footnotes, numbered lists, bold, italic, superscript and subscript from PDF, with links for "Figure 3.1", "equation (4.2)" and similar.
+- Read tab in the Studio. It remembers the place, text size and reading mode of each book in that browser.
+- Parts above chapters. Chapters can be split at any block and joined to the one before; the chapter list shows sections.
+- Four more themes (Textbook, Slate, Rose, Contrast), two more fonts, and design options for alignment, hyphenation, large first letters, heading size, letter spacing, pictures, links, title page, contents and reading one chapter at a time.
+
 ### Changed
+- Document model: an equation may carry a picture (`assetId`) with a text version (`alt`), and a chapter may begin a part (`part`). Older documents stay valid.
+- Import may use up to 1 GiB of memory (was 512 MiB), because pages are now drawn to cut out pictures.
+- Pages without text inside a book that has text are kept as pictures instead of a placeholder.
 - PDF import uses a new engine. It opens damaged files, reads columns one at a time, takes chapters from bookmarks, and recognises code, bold headings and page headers. Rotated, vertical and right-to-left text is handled.
 - The theme preview and exported single-page books no longer freeze on long books: chapters off screen are not laid out until needed.
 - `make dev` runs the optimised build; imports of large books are about ten times faster.

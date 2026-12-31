@@ -1,4 +1,4 @@
-import { type ReactNode, memo, useEffect, useState } from "react";
+import { Fragment, type ReactNode, memo, useCallback, useEffect, useState } from "react";
 import { api } from "./api.ts";
 import * as ops from "./edit.ts";
 import { InlineEditor } from "./InlineEditor.tsx";
@@ -28,6 +28,8 @@ export function Editor({ id, book, edit }: { id: string; book: Book; edit: Edit 
   const [selected, setSelected] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
   const [limit, setLimit] = useState(PART);
+  const [split, setSplit] = useState<{ from: string; block: string; added: string } | null>(null);
+  const [goal, setGoal] = useState<string | null>(null);
   const [panel, setPanel] = useState<"chapters" | "details" | null>(null);
   const index = Math.max(0, book.chapters.findIndex((c) => c.id === chapterId));
   const chapter = book.chapters[index];
@@ -39,7 +41,36 @@ export function Editor({ id, book, edit }: { id: string; book: Book; edit: Edit 
     return () => removeEventListener("keydown", close);
   }, [panel]);
 
+  const current = chapter?.id;
+  const startChapter = useCallback(
+    (block: string) => {
+      if (!current) return;
+      const added = crypto.randomUUID();
+      edit((b) => ops.splitChapter(b, current, block, added));
+      setSplit({ from: current, block, added });
+    },
+    [current, edit],
+  );
+  // Go to the new chapter once it exists.
+  const made = split && book.chapters[index + 1];
+  useEffect(() => {
+    if (!split || !made || (made.id !== split.added && made.id !== split.block)) return;
+    setSplit(null);
+    setChapterId(made.id);
+    setLimit(PART);
+    setSelected(null);
+    scrollTo(0, 0);
+  }, [split, made]);
+  // Go to a section picked from the list once it is on the page.
+  useEffect(() => {
+    if (!goal) return;
+    document.querySelector(`[data-block="${CSS.escape(goal)}"]`)?.scrollIntoView({ block: "center" });
+    setGoal(null);
+  }, [goal]);
+
   if (!chapter) return null;
+  const sections = chapter.blocks.flatMap((b, i) => (b.type === "heading" ? [{ id: b.id, level: b.level, at: i, text: ops.plainText(b.inlines) }] : []));
+  const top = Math.min(...sections.map((s) => s.level));
   const open = (next: string) => {
     setChapterId(next);
     setLimit(PART);
@@ -47,8 +78,7 @@ export function Editor({ id, book, edit }: { id: string; book: Book; edit: Edit 
     setPanel(null);
     scrollTo(0, 0);
   };
-  const shift = (by: -1 | 1) =>
-    edit((b) => ({ ...b, chapters: ops.swap(b.chapters, index, index + by) }));
+  const shift = (by: -1 | 1) => edit((b) => ops.moveChapter(b, index, by));
   const hidden = chapter.blocks.length - limit;
 
   return (
@@ -64,11 +94,33 @@ export function Editor({ id, book, edit }: { id: string; book: Book; edit: Edit 
       <nav className="chapters" aria-label="Chapters">
         <ol>
           {book.chapters.map((c) => (
-            <li key={c.id}>
-              <button type="button" aria-current={c.id === chapter.id ? "true" : undefined} onClick={() => open(c.id)}>
-                {c.title || "Untitled chapter"}
-              </button>
-            </li>
+            <Fragment key={c.id}>
+              {c.part && <li className="part">{c.part}</li>}
+              <li>
+                <button type="button" aria-current={c.id === chapter.id ? "true" : undefined} onClick={() => open(c.id)}>
+                  {c.title || "Untitled chapter"}
+                </button>
+                {c.id === chapter.id && sections.length > 0 && (
+                  <ol className="sections" aria-label="Sections">
+                    {sections.map((s) => (
+                      <li key={s.id} className={s.level > top ? "deep" : undefined}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLimit(Math.max(limit, s.at + PART));
+                            setSelected(s.id);
+                            setPanel(null);
+                            setGoal(s.id);
+                          }}
+                        >
+                          {s.text || "Untitled section"}
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </li>
+            </Fragment>
           ))}
         </ol>
       </nav>
@@ -95,6 +147,18 @@ export function Editor({ id, book, edit }: { id: string; book: Book; edit: Edit 
             </button>
             <button
               type="button"
+              disabled={index === 0 || !!chapter.part}
+              title={chapter.part ? "This chapter begins a part. Clear the part title first." : undefined}
+              onClick={() => {
+                const previous = book.chapters[index - 1];
+                edit((b) => ops.mergeChapter(b, chapter.id));
+                if (previous) open(previous.id);
+              }}
+            >
+              Join to previous chapter
+            </button>
+            <button
+              type="button"
               disabled={book.chapters.length < 2}
               onClick={() => {
                 const neighbor = book.chapters[index + 1] ?? book.chapters[index - 1];
@@ -105,6 +169,17 @@ export function Editor({ id, book, edit }: { id: string; book: Book; edit: Edit 
               Delete chapter
             </button>
           </div>
+          <label className="part-title">
+            Part that begins here, if any
+            <input
+              value={chapter.part ?? ""}
+              placeholder="Part I: Foundations"
+              onChange={(e) => {
+                const part = e.target.value;
+                edit((b) => ops.setPart(b, chapter.id, part), `part:${chapter.id}`);
+              }}
+            />
+          </label>
         </div>
         {chapter.blocks.length === 0 && <p className="quiet">This chapter is empty.</p>}
         <Blocks
@@ -115,6 +190,7 @@ export function Editor({ id, book, edit }: { id: string; book: Book; edit: Edit 
           onSelect={setSelected}
           focus={focus}
           onFocus={setFocus}
+          onChapter={startChapter}
         />
         {hidden > 0 && (
           <button type="button" onClick={() => setLimit(limit + PART)}>
@@ -148,6 +224,8 @@ interface Context {
   onSelect: (id: string) => void;
   focus: string | null;
   onFocus: (id: string) => void;
+  /** Starts a new chapter at a block. Only for blocks directly in a chapter. */
+  onChapter?: ((id: string) => void) | undefined;
 }
 
 function Blocks({ blocks, ...context }: { blocks: Block[] } & Context) {
@@ -162,19 +240,20 @@ const BlockFrame = memo(function BlockFrame({
   last,
   ...context
 }: { block: Block; first: boolean; last: boolean } & Context) {
-  const { edit, selected, onSelect, onFocus } = context;
+  const { edit, selected, onSelect, onFocus, onChapter } = context;
   const isText = block.type === "paragraph" || block.type === "heading";
   return (
     <div
       className={`block ${block.type}${selected === block.id ? " selected" : ""}`}
       role="group"
+      data-block={block.id}
       aria-label={NAMES[block.type]}
       onFocus={(e) => {
         e.stopPropagation();
         onSelect(block.id);
       }}
     >
-      <BlockBody block={block} {...context} />
+      <BlockBody block={block} {...context} onChapter={undefined} />
       <div className="tools">
         {isText ? (
           <select
@@ -214,6 +293,11 @@ const BlockFrame = memo(function BlockFrame({
         >
           Add below
         </button>
+        {onChapter && !first && block.type !== "footnote" && (
+          <button type="button" onClick={() => onChapter(block.id)}>
+            Start chapter here
+          </button>
+        )}
         <button type="button" onClick={() => edit((b) => ops.deleteBlock(b, block.id))}>
           Delete
         </button>
@@ -293,6 +377,16 @@ function BlockBody({ block, ...context }: { block: Block } & Context): ReactNode
         />
       );
     case "equation":
+      if (block.assetId)
+        return (
+          <figure className="formula">
+            <img loading="lazy" src={api.assetUrl(project, block.assetId)} alt={block.alt ?? ""} />
+            <label>
+              Text version, for screen readers and search
+              <input value={block.alt ?? ""} onChange={(e) => update({ ...block, alt: e.target.value }, "alt")} />
+            </label>
+          </figure>
+        );
       return (
         <label>
           TeX source
@@ -307,7 +401,7 @@ function BlockBody({ block, ...context }: { block: Block } & Context): ReactNode
     case "figure":
       return (
         <figure>
-          <img src={api.assetUrl(project, block.assetId)} alt={block.alt} />
+          <img loading="lazy" src={api.assetUrl(project, block.assetId)} alt={block.alt} />
           <label>
             Description for people who cannot see the image
             <input

@@ -163,7 +163,22 @@
           "type": "object"
         },
         {
+          "description": "TeX source, or a picture of the formula as printed when the source has no TeX.",
           "properties": {
+            "alt": {
+              "description": "The formula in words or plain symbols. Required with a picture.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "assetId": {
+              "description": "Picture at [`EQUATION_PIXELS_PER_EM`]. Shown instead of `latex`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "display": {
               "default": false,
               "type": "boolean"
@@ -388,6 +403,13 @@
         },
         "id": {
           "type": "string"
+        },
+        "part": {
+          "description": "Title of the part of the book that begins with this chapter.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "provenance": {
           "default": [],

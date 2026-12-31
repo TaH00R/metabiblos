@@ -1,0 +1,816 @@
+{
+  "schemaVersion": "0.1.0",
+  "id": "id-0",
+  "metadata": {
+    "title": "Light and Sound",
+    "language": "",
+    "authors": [
+      "Metabiblos Contributors"
+    ]
+  },
+  "sources": [
+    {
+      "id": "id-1",
+      "kind": "pdf",
+      "sha256": "23af350b96fb388b5241983fae88ebd1e0a4aae7691d542765bf2758dc99e06b",
+      "filename": "academic.pdf",
+      "size": 7336
+    }
+  ],
+  "chapters": [
+    {
+      "id": "id-4",
+      "title": "Part I: Light",
+      "part": "Part I: Light",
+      "blocks": [
+        {
+          "id": "id-5",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "Light travels in straight lines until something stands in its way. A mirror sends it back at the angle at which it came, and a lens bends it towards the middle. The keepers of a well-made tower use both, one after the other."
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 1,
+              "bbox": [
+                0.1176,
+                0.1808,
+                0.7141,
+                0.2307
+              ],
+              "method": "layout"
+            }
+          ]
+        }
+      ],
+      "provenance": [
+        {
+          "sourceId": "id-1",
+          "page": 1,
+          "bbox": [
+            0.1176,
+            0.0859,
+            0.3683,
+            0.1256
+          ],
+          "method": "layout"
+        }
+      ]
+    },
+    {
+      "id": "id-6",
+      "title": "1 Mirrors",
+      "blocks": [
+        {
+          "id": "id-7",
+          "type": "figure",
+          "assetId": "id-2",
+          "alt": "Picture from page 2 of the original. Text in it: A B",
+          "decorative": false,
+          "caption": [
+            {
+              "type": "text",
+              "value": "Figure 1.1 A ray meets a curved mirror."
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 2,
+              "bbox": [
+                0.2239,
+                0.1881,
+                0.5948,
+                0.3185
+              ],
+              "method": "crop"
+            }
+          ]
+        },
+        {
+          "id": "id-8",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "Light travels in straight lines until something stands in its way. A mirror sends it back at the angle at which it came, and a lens bends it towards the middle. The keepers of a well-made tower use both, one after the other."
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 2,
+              "bbox": [
+                0.1176,
+                0.3828,
+                0.7141,
+                0.4328
+              ],
+              "method": "layout"
+            }
+          ]
+        },
+        {
+          "id": "id-9",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "link",
+              "href": "#id-7",
+              "children": [
+                {
+                  "type": "text",
+                  "value": "Figure 1.1"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "value": " shows the path. The angle was first measured by hand. "
+            },
+            {
+              "type": "footnoteRef",
+              "target": "id-13"
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 2,
+              "bbox": [
+                0.1176,
+                0.4535,
+                0.6534,
+                0.4681
+              ],
+              "method": "layout"
+            }
+          ]
+        },
+        {
+          "id": "id-10",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "The brightness at a distance is"
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 2,
+              "bbox": [
+                0.1176,
+                0.4889,
+                0.3614,
+                0.5035
+              ],
+              "method": "layout"
+            }
+          ]
+        },
+        {
+          "id": "id-11",
+          "type": "equation",
+          "latex": "",
+          "display": true,
+          "assetId": "id-3",
+          "alt": "B = L / (a + b + c) (1.1)",
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 2,
+              "bbox": [
+                0.1773,
+                0.5299,
+                0.8564,
+                0.5483
+              ],
+              "method": "crop"
+            }
+          ]
+        },
+        {
+          "id": "id-12",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "where the letters stand for lengths. By "
+            },
+            {
+              "type": "link",
+              "href": "#id-11",
+              "children": [
+                {
+                  "type": "text",
+                  "value": "equation (1.1)"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "value": ", twice the distance gives less than half of the brightness, which every keeper of a well-made tower knows from experience."
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 2,
+              "bbox": [
+                0.1176,
+                0.5747,
+                0.735,
+                0.6247
+              ],
+              "method": "layout"
+            }
+          ]
+        },
+        {
+          "id": "id-13",
+          "type": "footnote",
+          "label": "1",
+          "blocks": [
+            {
+              "id": "id-14",
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "value": "With a brass quadrant, over three winters."
+                }
+              ],
+              "origin": "imported",
+              "provenance": [
+                {
+                  "sourceId": "id-1",
+                  "page": 2,
+                  "bbox": [
+                    0.1176,
+                    0.8581,
+                    0.3712,
+                    0.8687
+                  ],
+                  "method": "layout"
+                }
+              ]
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 2,
+              "bbox": [
+                0.1176,
+                0.8581,
+                0.3712,
+                0.8687
+              ],
+              "method": "layout"
+            }
+          ]
+        }
+      ],
+      "provenance": [
+        {
+          "sourceId": "id-1",
+          "page": 2,
+          "bbox": [
+            0.1176,
+            0.096,
+            0.2465,
+            0.1225
+          ],
+          "method": "layout"
+        }
+      ]
+    },
+    {
+      "id": "id-15",
+      "title": "2 Lenses",
+      "blocks": [
+        {
+          "id": "id-16",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "Light travels in straight lines until something stands in its way. A mirror sends it back at the angle at which it came, and a lens bends it towards the middle. The keepers of a well-made tower use both, one after the other."
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 3,
+              "bbox": [
+                0.1176,
+                0.1505,
+                0.7141,
+                0.2004
+              ],
+              "method": "layout"
+            }
+          ]
+        },
+        {
+          "id": "id-17",
+          "type": "heading",
+          "level": 1,
+          "inlines": [
+            {
+              "type": "text",
+              "value": "Bending"
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 3,
+              "bbox": [
+                0.1176,
+                0.2222,
+                0.2076,
+                0.2421
+              ],
+              "method": "layout"
+            }
+          ]
+        },
+        {
+          "id": "id-18",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "Glass slows the light down, and by how much depends on the kind of glass. The values below were taken on a cold day in the north tower."
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 3,
+              "bbox": [
+                0.1176,
+                0.2616,
+                0.755,
+                0.2939
+              ],
+              "method": "layout"
+            }
+          ]
+        },
+        {
+          "id": "id-19",
+          "type": "table",
+          "caption": [
+            {
+              "type": "text",
+              "value": "Table 2.1 Bending by material."
+            }
+          ],
+          "rows": [
+            [
+              {
+                "header": true,
+                "colSpan": 1,
+                "rowSpan": 1,
+                "inlines": [
+                  {
+                    "type": "text",
+                    "value": "Material"
+                  }
+                ]
+              },
+              {
+                "header": true,
+                "colSpan": 1,
+                "rowSpan": 1,
+                "inlines": [
+                  {
+                    "type": "text",
+                    "value": "Index"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "header": false,
+                "colSpan": 1,
+                "rowSpan": 1,
+                "inlines": [
+                  {
+                    "type": "text",
+                    "value": "Crown glass"
+                  }
+                ]
+              },
+              {
+                "header": false,
+                "colSpan": 1,
+                "rowSpan": 1,
+                "inlines": [
+                  {
+                    "type": "text",
+                    "value": "1.52"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "header": false,
+                "colSpan": 1,
+                "rowSpan": 1,
+                "inlines": [
+                  {
+                    "type": "text",
+                    "value": "Flint glass"
+                  }
+                ]
+              },
+              {
+                "header": false,
+                "colSpan": 1,
+                "rowSpan": 1,
+                "inlines": [
+                  {
+                    "type": "text",
+                    "value": "1.62"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "header": false,
+                "colSpan": 1,
+                "rowSpan": 1,
+                "inlines": [
+                  {
+                    "type": "text",
+                    "value": "Water"
+                  }
+                ]
+              },
+              {
+                "header": false,
+                "colSpan": 1,
+                "rowSpan": 1,
+                "inlines": [
+                  {
+                    "type": "text",
+                    "value": "1.33"
+                  }
+                ]
+              }
+            ]
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 3,
+              "bbox": [
+                0.2402,
+                0.3396,
+                0.6585,
+                0.4482
+              ],
+              "method": "layout"
+            }
+          ]
+        },
+        {
+          "id": "id-20",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "To clean a lens:"
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 3,
+              "bbox": [
+                0.1176,
+                0.4712,
+                0.2445,
+                0.4858
+              ],
+              "method": "layout"
+            }
+          ]
+        },
+        {
+          "id": "id-21",
+          "type": "list",
+          "ordered": true,
+          "start": 1,
+          "items": [
+            {
+              "blocks": [
+                {
+                  "id": "id-22",
+                  "type": "paragraph",
+                  "inlines": [
+                    {
+                      "type": "text",
+                      "value": "Dust it with a soft brush."
+                    }
+                  ],
+                  "origin": "imported",
+                  "provenance": [
+                    {
+                      "sourceId": "id-1",
+                      "page": 3,
+                      "bbox": [
+                        0.1176,
+                        0.4965,
+                        0.3294,
+                        0.511
+                      ],
+                      "method": "layout"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "blocks": [
+                {
+                  "id": "id-23",
+                  "type": "paragraph",
+                  "inlines": [
+                    {
+                      "type": "text",
+                      "value": "Wipe it with spirit."
+                    }
+                  ],
+                  "origin": "imported",
+                  "provenance": [
+                    {
+                      "sourceId": "id-1",
+                      "page": 3,
+                      "bbox": [
+                        0.1176,
+                        0.5141,
+                        0.2775,
+                        0.5287
+                      ],
+                      "method": "layout"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "blocks": [
+                {
+                  "id": "id-24",
+                  "type": "paragraph",
+                  "inlines": [
+                    {
+                      "type": "text",
+                      "value": "Polish it until it is dry."
+                    }
+                  ],
+                  "origin": "imported",
+                  "provenance": [
+                    {
+                      "sourceId": "id-1",
+                      "page": 3,
+                      "bbox": [
+                        0.1176,
+                        0.5318,
+                        0.3054,
+                        0.5464
+                      ],
+                      "method": "layout"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 3,
+              "bbox": [
+                0.1176,
+                0.4965,
+                0.3294,
+                0.511
+              ],
+              "method": "layout"
+            },
+            {
+              "sourceId": "id-1",
+              "page": 3,
+              "bbox": [
+                0.1176,
+                0.5141,
+                0.2775,
+                0.5287
+              ],
+              "method": "layout"
+            },
+            {
+              "sourceId": "id-1",
+              "page": 3,
+              "bbox": [
+                0.1176,
+                0.5318,
+                0.3054,
+                0.5464
+              ],
+              "method": "layout"
+            }
+          ]
+        },
+        {
+          "id": "id-25",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "Light travels in straight lines until something stands in its way. A mirror sends it back at the angle at which it came, and a lens bends it towards the middle. The keepers of a well-made tower use both, one after the other."
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 3,
+              "bbox": [
+                0.1176,
+                0.5722,
+                0.7141,
+                0.6222
+              ],
+              "method": "layout"
+            }
+          ]
+        }
+      ],
+      "provenance": [
+        {
+          "sourceId": "id-1",
+          "page": 3,
+          "bbox": [
+            0.1176,
+            0.096,
+            0.2503,
+            0.1225
+          ],
+          "method": "layout"
+        }
+      ]
+    },
+    {
+      "id": "id-26",
+      "title": "Part II: Sound",
+      "part": "Part II: Sound",
+      "blocks": [
+        {
+          "id": "id-27",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "Light travels in straight lines until something stands in its way. A mirror sends it back at the angle at which it came, and a lens bends it towards the middle. The keepers of a well-made tower use both, one after the other."
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 4,
+              "bbox": [
+                0.1176,
+                0.1808,
+                0.7141,
+                0.2307
+              ],
+              "method": "layout"
+            }
+          ]
+        }
+      ],
+      "provenance": [
+        {
+          "sourceId": "id-1",
+          "page": 4,
+          "bbox": [
+            0.1176,
+            0.0859,
+            0.4174,
+            0.1256
+          ],
+          "method": "layout"
+        }
+      ]
+    },
+    {
+      "id": "id-28",
+      "title": "3 Horns",
+      "blocks": [
+        {
+          "id": "id-29",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "value": "Light travels in straight lines until something stands in its way. A mirror sends it back at the angle at which it came, and a lens bends it towards the middle. The keepers of a well-made tower use both, one after the other. Light travels in straight lines until something stands in its way. A mirror sends it back at the angle at which it came, and a lens bends it towards the middle. The keepers of a well-made tower use both, one after the other."
+            }
+          ],
+          "origin": "imported",
+          "provenance": [
+            {
+              "sourceId": "id-1",
+              "page": 5,
+              "bbox": [
+                0.1176,
+                0.1505,
+                0.7141,
+                0.2535
+              ],
+              "method": "layout"
+            }
+          ]
+        }
+      ],
+      "provenance": [
+        {
+          "sourceId": "id-1",
+          "page": 5,
+          "bbox": [
+            0.1176,
+            0.096,
+            0.2321,
+            0.1225
+          ],
+          "method": "layout"
+        }
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "id": "id-2",
+      "sha256": "6a3ee8e4e7a0163da9d08853fcd070864207a58f78f110642efd5a2dc54e5707",
+      "mime": "image/webp",
+      "size": 4666,
+      "path": "assets/6a3ee8e4e7a0163da9d08853fcd070864207a58f78f110642efd5a2dc54e5707.webp",
+      "width": 545,
+      "height": 248
+    },
+    {
+      "id": "id-3",
+      "sha256": "39eaa61d013933695526fa287f542e0a378a76c19413e9a83ee204dc15209985",
+      "mime": "image/webp",
+      "size": 2450,
+      "path": "assets/39eaa61d013933695526fa287f542e0a378a76c19413e9a83ee204dc15209985.webp",
+      "width": 1361,
+      "height": 48
+    }
+  ],
+  "diagnostics": [
+    {
+      "code": "PDF_BASIC_EXTRACTION",
+      "severity": "info",
+      "message": "PDF stores positioned letters, not structure. Headings, paragraphs and reading order were inferred from layout.",
+      "suggestion": "Compare the result with the original pages.",
+      "sourceId": "id-1"
+    },
+    {
+      "code": "PDF_PICTURES",
+      "severity": "info",
+      "message": "Kept as printed: 1 figure(s), 1 formula(s) and 0 table(s). Rebuilt as text: 1 table(s).",
+      "suggestion": "Figure descriptions were made from captions and labels; improve them in the editor.",
+      "sourceId": "id-1"
+    }
+  ]
+}

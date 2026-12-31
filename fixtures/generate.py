@@ -94,8 +94,8 @@ epub("hostile.epub", {**base(xhtml("""<h1 onclick="alert(1)">Hostile &lt;script&
 (HERE / "bad-truncated.epub").write_bytes((HERE / "sample.epub").read_bytes()[:900])
 
 
-def pdf(name, pages, info="", trailer=""):
-    """pages: list of (content, has_image)."""
+def pdf(name, pages, info="", trailer="", outline=()):
+    """pages: list of (content, has_image). outline: list of (title, page index, children)."""
     objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 126 /Widths [" +
             b" ".join(str(w).encode() for w in WIDTHS) + b"] >>", f"<< {info} >>".encode(),
             b"<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /BitsPerComponent 8 /ColorSpace /DeviceGray /Length 4 >>\nstream\n\x00\xff\xff\x00\nendstream"]
@@ -106,6 +106,23 @@ def pdf(name, pages, info="", trailer=""):
         res = "/Font << /F1 3 0 R >>" + (" /XObject << /Im 5 0 R >>" if image else "")
         objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << {res} >> /Contents {len(objs)} 0 R >>".encode())
         kids.append(f"{len(objs)} 0 R")
+    if outline:
+        def entries(items, parent):
+            first = len(objs) + 1
+            objs.extend([b""] * len(items))
+            for i, (title, target, children) in enumerate(items):
+                me = first + i
+                links = (f" /Prev {me - 1} 0 R" if i else "") + (f" /Next {me + 1} 0 R" if i + 1 < len(items) else "")
+                if children:
+                    a, b = entries(children, me)
+                    links += f" /First {a} 0 R /Last {b} 0 R /Count {len(children)}"
+                objs[me - 1] = f"<< /Title ({title}) /Parent {parent} 0 R /Dest [{kids[target]} /Fit]{links} >>".encode()
+            return first, first + len(items) - 1
+        objs.append(b"")
+        root = len(objs)
+        a, b = entries(outline, root)
+        objs[root - 1] = f"<< /Type /Outlines /First {a} 0 R /Last {b} 0 R /Count {len(outline)} >>".encode()
+        objs[0] = f"<< /Type /Catalog /Pages 2 0 R /Outlines {root} 0 R >>".encode()
     objs[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>".encode()
     out, offsets = b"%PDF-1.4\n", []
     for i, obj in enumerate(objs, 1):
@@ -158,6 +175,32 @@ pdf("dangling-encrypt.pdf", [(P1, False)], trailer="/Encrypt 999 0 R")
 pdf("scan-only.pdf", [(IMG, True), (IMG, True)])
 pdf("bad-encrypted.pdf", [(P1, False)], trailer="/Encrypt << /Filter /Standard /V 1 /R 2 /O (" + "x" * 32 + ") /U (" + "y" * 32 + ") /P -4 >> /ID [(a) (a)]")
 (HERE / "bad-truncated.pdf").write_bytes((HERE / "sample.pdf").read_bytes()[:700])
+
+
+# A small textbook: parts, chapters, sections, a drawing, a ruled table, a formula, notes and lists.
+def body(y, *lines, x=72, size=11):
+    return "".join(text(x, y - 14 * i, size, l) for i, l in enumerate(lines))
+
+
+FILL = ["Light travels in straight lines until something stands in its way. A mirror", "sends it back at the angle at which it came, and a lens bends it towards the", "middle. The keepers of a well-made tower use both, one after the other."]
+CURVE = "1 w 150 560 m 200 640 300 640 350 560 c S 150 560 m 350 560 l S 250 560 m 250 640 l S 0.7 g 240 590 20 20 re f 0 g 250 600 m 330 575 l S 170 600 m 250 600 l S\n"
+A1 = body(700, "Part I: Light", size=30) + body(640, *FILL)
+A2 = (body(700, "1 Mirrors", size=20) + CURVE + text(140, 545, 9, "A") + text(355, 545, 9, "B")
+      + body(520, "Figure 1.1 A ray meets a curved mirror.", x=150, size=9) + body(480, *FILL)
+      + text(72, 424, 11, "Figure 1.1 shows the path. The angle was first measured by hand.") + text(72 + 324, 428, 7, "1")
+      + body(396, "The brightness at a distance is") + text(110, 362, 11, "B = L / (a + b + c)") + text(500, 362, 11, "(1.1)")
+      + body(328, "where the letters stand for lengths. By equation (1.1), twice the distance gives", "less than half of the brightness, which every keeper of a well-", "made tower knows from experience.")
+      + "0.5 w 72 120 m 200 120 l S\n" + body(106, "1 With a brass quadrant, over three winters.", size=8))
+A3 = (body(700, "2 Lenses", size=20) + body(664, *FILL) + body(604, "Bending", size=15) + body(576, "Glass slows the light down, and by how much depends on the kind of glass. The")
+      + body(562, "values below were taken on a cold day in the north tower.")
+      + body(530, "Table 2.1 Bending by material.", x=150, size=9)
+      + "0.8 w 150 520 m 400 520 l S 150 500 m 400 500 l S 150 440 m 400 440 l S\n"
+      + "".join(text(160, y, 10, a) + text(300, y, 10, b) for y, a, b in [(506, "Material", "Index"), (484, "Crown glass", "1.52"), (466, "Flint glass", "1.62"), (448, "Water", "1.33")])
+      + body(410, "To clean a lens:") + body(390, "1. Dust it with a soft brush.", "2. Wipe it with spirit.", "3. Polish it until it is dry.") + body(330, *FILL))
+A4 = body(700, "Part II: Sound", size=30) + body(640, *FILL)
+A5 = body(700, "3 Horns", size=20) + body(664, *FILL, *FILL)
+pdf("academic.pdf", [(p, False) for p in (A1, A2, A3, A4, A5)], "/Title (Light and Sound) /Author (Metabiblos Contributors)", outline=[
+    ("Part I: Light", 0, [("1 Mirrors", 1, []), ("2 Lenses", 2, [("Bending", 2, [])])]), ("Part II: Sound", 3, [("3 Horns", 4, [])])])
 
 import base64
 image = base64.b64encode(png(48, 32, (66, 119, 217))).decode()

@@ -11,7 +11,7 @@ use zip::write::SimpleFileOptions;
 
 use crate::{
     RenderError, Theme,
-    html::{Places, Writer, escape},
+    html::{Places, Writer, escape, formula_css},
 };
 
 const READER_CSS: &str = include_str!("reader.css");
@@ -80,7 +80,9 @@ fn used_assets(book: &Book) -> Vec<&Asset> {
     let mut used = HashSet::new();
     for chapter in &book.chapters {
         walk_blocks(&chapter.blocks, &mut |b| {
-            if let BlockKind::Figure { asset_id, .. } = &b.kind {
+            if let BlockKind::Figure { asset_id, .. } | BlockKind::Equation { asset_id: Some(asset_id), .. } =
+                &b.kind
+            {
                 used.insert(asset_id.as_str());
             }
         });
@@ -96,6 +98,12 @@ struct Page<'a> {
     main: String,
     tail: String,
     body_class: &'a str,
+    /// Holds every chapter, so the reader can choose between scrolling and turning chapters.
+    whole: bool,
+}
+
+fn stylesheet(theme: &Theme) -> String {
+    theme.css_variables() + READER_CSS + &formula_css()
 }
 
 fn csp_hash(content: &str) -> String {
@@ -135,11 +143,16 @@ fn page(book: &Book, p: &Page) -> String {
 <button type=\"button\" data-size=\"1\" aria-label=\"Larger text\">A+</button></div>\
 <div class=\"setting\"><span>Line spacing</span><button type=\"button\" data-leading=\"-1\" aria-label=\"Tighter lines\">−</button>\
 <button type=\"button\" data-leading=\"1\" aria-label=\"Looser lines\">+</button></div>\
-<button type=\"button\" data-reset>Reset</button>\
-<p class=\"keys\">Keys: <kbd>/</kbd> search, <kbd>t</kbd> contents, <kbd>Esc</kbd> close</p></div>\n\
+{mode}<button type=\"button\" data-reset>Reset</button>\
+<p class=\"keys\">Keys: <kbd>/</kbd> search, <kbd>t</kbd> contents, <kbd>←</kbd> <kbd>→</kbd> chapters, <kbd>Esc</kbd> close</p></div>\n\
 <div class=\"layout\"><nav id=\"toc\" aria-label=\"Contents\" lang=\"{lang}\" dir=\"{dir}\">{toc}</nav>\n\
 <main id=\"content\" tabindex=\"-1\" lang=\"{lang}\" dir=\"{dir}\">\n{main}</main></div>\n{tail}</body>\n</html>\n",
         policy = p.policy,
+        mode = if p.whole {
+            "<div class=\"setting\"><span>One chapter at a time</span><button type=\"button\" id=\"mode\" aria-pressed=\"false\">Off</button></div>"
+        } else {
+            ""
+        },
         version = env!("CARGO_PKG_VERSION"),
         title = escape(&p.title),
         head = p.head,
@@ -177,7 +190,15 @@ fn toc(
         let here = if current.is_none() { " aria-current=\"page\"" } else { "" };
         let _ = write!(out, "<li><a href=\"{home}\"{here}>Title page</a></li>");
     }
+    let mut in_part = false;
     for (i, chapter) in book.chapters.iter().enumerate() {
+        if let Some(part) = &chapter.part {
+            if in_part {
+                out.push_str("</ol></li>");
+            }
+            in_part = true;
+            let _ = write!(out, "<li class=\"toc-part\"><span>{}</span><ol>", escape(part));
+        }
         let page = chapter_href(i);
         let here = if current == Some(i) { " aria-current=\"page\"" } else { "" };
         let _ = write!(
@@ -189,13 +210,16 @@ fn toc(
         // A site page lists only its own subsections to stay short.
         let headings = if page.is_empty() || current == Some(i) { toc_headings(chapter) } else { vec![] };
         if !headings.is_empty() {
-            out.push_str("<ol>");
+            out.push_str("<ol class=\"toc-sections\">");
             for (id, text) in headings {
                 let _ = write!(out, "<li><a href=\"{page}#{}\">{}</a></li>", escape(id), escape(&text));
             }
             out.push_str("</ol>");
         }
         out.push_str("</li>");
+    }
+    if in_part {
+        out.push_str("</ol></li>");
     }
     out.push_str("</ol>");
     out
@@ -220,38 +244,9 @@ fn title_page(book: &Book) -> String {
 
 /// The whole book in one file that opens from disk with networking off.
 pub fn single_html(book: &Book, theme: &Theme, read: &AssetReader) -> Result<String, RenderError> {
-    single(book, theme, read, false)
-}
-
-/// Like `single_html`, but the page that frames it may replace the theme without a reload.
-pub fn preview_html(book: &Book, theme: &Theme, read: &AssetReader) -> Result<String, RenderError> {
-    single(book, theme, read, true)
-}
-
-/// Stylesheet and body class that `preview_html` accepts as a new theme.
-pub fn preview_style(theme: &Theme) -> Result<(String, String), RenderError> {
-    theme.validate()?;
-    Ok((theme.css_variables() + READER_CSS, theme.body_class()))
-}
-
-/// Applies a theme sent by the framing page and keeps the reader's place.
-const PREVIEW_JS: &str = r#"addEventListener("message", function (e) {
-  if (e.source !== parent || !e.data || typeof e.data.css !== "string") return;
-  var at = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
-  var top = at && at.getBoundingClientRect().top;
-  document.querySelector("style").textContent = e.data.css;
-  var open = document.body.classList.contains("toc-open");
-  document.body.className = e.data.bodyClass;
-  document.body.classList.toggle("toc-open", open);
-  if (scrollY > 0 && at) scrollBy({ top: at.getBoundingClientRect().top - top, behavior: "instant" });
-});"#;
-
-fn single(book: &Book, theme: &Theme, read: &AssetReader, preview: bool) -> Result<String, RenderError> {
-    theme.validate()?;
-    let used = used_assets(book);
     let mut data = HashMap::new();
     let mut total = 0u64;
-    for asset in used {
+    for asset in used_assets(book) {
         total += asset.size * 4 / 3;
         if total > MAX_SINGLE_HTML {
             return Err(RenderError::TooLarge(total >> 20));
@@ -259,17 +254,66 @@ fn single(book: &Book, theme: &Theme, read: &AssetReader, preview: bool) -> Resu
         let encoded = base64::engine::general_purpose::STANDARD.encode(load(asset, read)?);
         data.insert(asset.id.as_str(), format!("data:{};base64,{encoded}", asset.mime));
     }
-    let image = |a: &Asset| data.get(a.id.as_str()).cloned().unwrap_or_default();
-    let places = Places { image: &image, pages: HashMap::new() };
+    let html = single(book, theme, &|a| data.get(a.id.as_str()).cloned().unwrap_or_default(), false)?;
+    if html.len() as u64 > MAX_SINGLE_HTML {
+        return Err(RenderError::TooLarge(html.len() as u64 >> 20));
+    }
+    Ok(html)
+}
+
+/// The whole book as a page inside the Studio. Pictures are loaded from `image` when they come into
+/// view, and the framing page may replace the theme or restore a place without a reload.
+pub fn preview_html(
+    book: &Book,
+    theme: &Theme,
+    image: &dyn Fn(&Asset) -> String,
+) -> Result<String, RenderError> {
+    single(book, theme, image, true)
+}
+
+/// Stylesheet and body class that `preview_html` accepts as a new theme.
+pub fn preview_style(theme: &Theme) -> Result<(String, String), RenderError> {
+    theme.validate()?;
+    Ok((stylesheet(theme), theme.body_class()))
+}
+
+/// Talks to the framing page, which keeps the reader's place and settings because a sandboxed page
+/// has no storage of its own.
+const PREVIEW_JS: &str = r#"MBB.hook = function (name, value) { parent.postMessage({ mbb: name, value: value }, "*"); };
+addEventListener("message", function (e) {
+  if (e.source !== parent || !e.data) return;
+  if (e.data.restore) MBB.restore(e.data.restore);
+  if (typeof e.data.css !== "string") return;
+  var at = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+  var top = at && at.getBoundingClientRect().top;
+  document.querySelector("style").textContent = e.data.css;
+  var open = document.body.classList.contains("toc-open");
+  document.body.className = e.data.bodyClass;
+  document.body.classList.toggle("toc-open", open);
+  MBB.themed();
+  if (scrollY > 0 && at) scrollBy({ top: at.getBoundingClientRect().top - top, behavior: "instant" });
+});
+parent.postMessage({ mbb: "ready" }, "*");"#;
+
+fn single(
+    book: &Book,
+    theme: &Theme,
+    image: &dyn Fn(&Asset) -> String,
+    preview: bool,
+) -> Result<String, RenderError> {
+    theme.validate()?;
+    let places = Places { image, pages: HashMap::new() };
     let mut writer = Writer::new(book, &places, "", 2);
     writer.out = title_page(book);
     for chapter in &book.chapters {
         writer.chapter(chapter);
     }
-    let css = theme.css_variables() + READER_CSS;
+    let css = stylesheet(theme);
     let mut scripts = csp_hash(READER_JS);
     let mut tail = format!("<script>{READER_JS}</script>\n");
     let mut styles = csp_hash(&css);
+    // The server sends the preview's own, narrower policy for pictures.
+    let images = if preview { "*" } else { "data:" };
     if preview {
         let _ = write!(scripts, " {}", csp_hash(PREVIEW_JS));
         let _ = writeln!(tail, "<script>{PREVIEW_JS}</script>");
@@ -280,18 +324,16 @@ fn single(book: &Book, theme: &Theme, read: &AssetReader, preview: bool) -> Resu
         &Page {
             title: book.metadata.title.clone(),
             policy: format!(
-                "default-src 'none'; img-src data:; style-src {styles}; script-src {scripts}; base-uri 'none'; form-action 'none'"
+                "default-src 'none'; img-src {images}; style-src {styles}; script-src {scripts}; base-uri 'none'; form-action 'none'"
             ),
             head: format!("<style>{css}</style>\n"),
             toc: toc(book, &|_| String::new(), None, None),
             main: writer.out,
             tail,
             body_class: &theme.body_class(),
+            whole: true,
         },
     );
-    if html.len() as u64 > MAX_SINGLE_HTML {
-        return Err(RenderError::TooLarge(html.len() as u64 >> 20));
-    }
     check_links(&[("", &html)])?;
     Ok(html)
 }
@@ -353,6 +395,7 @@ pub fn site_files(
                 tail: "<script src=\"search-index.js\"></script>\n<script src=\"reader.js\"></script>\n"
                     .into(),
                 body_class: &body_class,
+                whole: false,
             },
         )
     };
@@ -390,7 +433,7 @@ pub fn site_files(
     }
     check_links(&html.iter().map(|(n, h)| (n.as_str(), h.as_str())).collect::<Vec<_>>())?;
     let mut files: Vec<(String, Vec<u8>)> = html.into_iter().map(|(n, h)| (n, h.into_bytes())).collect();
-    files.push(("reader.css".into(), (theme.css_variables() + READER_CSS).into_bytes()));
+    files.push(("reader.css".into(), stylesheet(theme).into_bytes()));
     files.push(("reader.js".into(), READER_JS.into()));
     files.push(("search-index.js".into(), search_index(book).into_bytes()));
     let mut seen = HashSet::new();

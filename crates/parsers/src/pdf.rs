@@ -1,12 +1,22 @@
 use std::{
     collections::{HashMap, HashSet},
+    ops::Range,
     panic::catch_unwind,
 };
 
 use hayro_syntax::{LoadPdfError, Pdf};
 use metabiblos_model::*;
 
-use crate::{ParseError, context::*, links::tidy, pdf_text::*, title_from};
+use crate::{
+    ParseError,
+    context::*,
+    links::tidy,
+    pdf_image,
+    pdf_regions::{self, Kind, Region},
+    pdf_symbols::Fonts,
+    pdf_text::*,
+    title_from,
+};
 
 pub(crate) fn parse(im: &mut Importer, bytes: &[u8]) -> Result<(Metadata, Vec<Chapter>), ParseError> {
     im.progress("open", 0.05);
@@ -46,9 +56,10 @@ pub(crate) fn parse(im: &mut Importer, bytes: &[u8]) -> Result<(Metadata, Vec<Ch
 
     let mut info: Vec<Page> = vec![];
     let mut lines: Vec<Line> = vec![];
+    let mut fonts = Fonts::default();
     for index in 0..count {
-        im.progress("extract", 0.05 + 0.75 * index as f32 / count as f32);
-        let (page, mut found) = read_page(&pdf, index);
+        im.progress("extract", 0.05 + 0.4 * index as f32 / count as f32);
+        let (page, mut found) = read_page(&pdf, index, &mut fonts);
         info.push(page);
         lines.append(&mut found);
     }
@@ -58,7 +69,10 @@ pub(crate) fn parse(im: &mut Importer, bytes: &[u8]) -> Result<(Metadata, Vec<Ch
     };
     let failed = pages_where(&|p| p.failed);
     let unreadable = pages_where(&|p| p.unreadable);
-    let no_text = pages_where(&|p| !p.failed && !p.unreadable && !on_pages.contains(&p.number));
+    // Pages left blank on purpose have nothing to report.
+    let no_text = pages_where(&|p| {
+        !p.failed && !p.unreadable && !on_pages.contains(&p.number) && (p.has_images || !p.marks.is_empty())
+    });
     let with_images = pages_where(&|p| p.has_images);
     if lines.is_empty() {
         return Err(if !unreadable.is_empty() {
@@ -78,7 +92,7 @@ pub(crate) fn parse(im: &mut Importer, bytes: &[u8]) -> Result<(Metadata, Vec<Ch
         });
     }
 
-    im.progress("reconstruct", 0.85);
+    im.progress("reconstruct", 0.5);
     im.report(
         Severity::Info,
         "PDF_BASIC_EXTRACTION",
@@ -87,6 +101,7 @@ pub(crate) fn parse(im: &mut Importer, bytes: &[u8]) -> Result<(Metadata, Vec<Ch
     );
     let fixed = FixedWidth::learn(&lines);
     lines.iter_mut().for_each(|l| l.code = fixed.covers(l));
+    lone_brackets(&mut lines);
     let furniture = running_furniture(&lines, &info);
     if !furniture.is_empty() {
         let mut names: Vec<&str> = furniture.iter().map(|i| lines[*i].text.trim()).collect();
@@ -111,6 +126,22 @@ pub(crate) fn parse(im: &mut Importer, bytes: &[u8]) -> Result<(Metadata, Vec<Ch
         index += 1;
         !furniture.contains(&(index - 1))
     });
+    let metrics = Metrics::measure(&lines, info.len());
+    let (lines, regions) = pdf_regions::find(lines, &info, &metrics);
+    let body = metrics.body as f64 / 2.0;
+    let (images, late) =
+        pdf_image::cut(&pdf, &regions, body, &mut |done| im.progress("pictures", 0.5 + 0.4 * done));
+    let assets: Vec<Option<String>> = images
+        .into_iter()
+        .map(|bytes| bytes.and_then(|b| im.add_image("a picture from the PDF", b)))
+        .collect();
+    if late {
+        im.warn(
+            "PDF_PICTURES_INCOMPLETE",
+            "This book has more pictures than could be converted in time; some are missing.",
+            "Split the PDF into smaller files.",
+        );
+    }
     let (lines, irregular) = reading_order(lines);
     if !irregular.is_empty() {
         im.warn(
@@ -127,13 +158,44 @@ pub(crate) fn parse(im: &mut Importer, bytes: &[u8]) -> Result<(Metadata, Vec<Ch
             "Compare formulas with the original pages.",
         );
     }
-    if !with_images.is_empty() {
-        im.warn(
-            "PDF_IMAGES_OMITTED",
-            format!("Pictures on {} were not extracted.", page_list(&with_images)),
-            "PDF image extraction is not supported yet.",
+    let kept =
+        |kind: Kind| regions.iter().zip(&assets).filter(|(r, a)| r.kind == kind && a.is_some()).count();
+    let pictured: HashSet<u32> =
+        regions.iter().zip(&assets).filter(|(_, a)| a.is_some()).map(|(r, _)| r.page).collect();
+    let (figures, formulas) = (kept(Kind::Figure) + kept(Kind::WholePage), kept(Kind::Equation));
+    let (rebuilt, tables) = (regions.iter().filter(|r| r.grid.is_some()).count(), kept(Kind::Table));
+    if figures + formulas + tables + rebuilt > 0 {
+        im.report(
+            Severity::Info,
+            "PDF_PICTURES",
+            format!(
+                "Kept as printed: {figures} figure(s), {formulas} formula(s) and {tables} table(s). Rebuilt as text: {rebuilt} table(s)."
+            ),
+            "Figure descriptions were made from captions and labels; improve them in the editor.",
         );
     }
+    let missed: Vec<u32> = with_images.iter().copied().filter(|p| !pictured.contains(p)).collect();
+    if !missed.is_empty() {
+        im.warn(
+            "PDF_IMAGES_OMITTED",
+            format!("Small or decorative pictures on {} were left out.", page_list(&missed)),
+            "Compare these pages with the original.",
+        );
+    }
+    let unshown = |pages: Vec<u32>| pages.into_iter().filter(|p| !pictured.contains(p)).collect::<Vec<_>>();
+    let as_pictures: Vec<u32> =
+        no_text.iter().chain(&unreadable).copied().filter(|p| pictured.contains(p)).collect();
+    if !as_pictures.is_empty() {
+        im.warn(
+            "PDF_PAGE_AS_PICTURE",
+            format!(
+                "No readable text on {}; shown as pictures, so they cannot be searched.",
+                page_list(&as_pictures)
+            ),
+            "Text recognition (OCR) is not available yet.",
+        );
+    }
+    let (no_text, unreadable) = (unshown(no_text), unshown(unreadable));
     if !no_text.is_empty() {
         im.warn(
             "OCR_REQUIRED",
@@ -177,7 +239,8 @@ pub(crate) fn parse(im: &mut Importer, bytes: &[u8]) -> Result<(Metadata, Vec<Ch
         .extend(unreadable.iter().map(|p| (*p, "This page's letters cannot be identified without OCR.")));
     fallbacks.extend(no_text.iter().map(|p| (*p, "This page has no text layer and needs OCR.")));
     fallbacks.extend(failed.iter().map(|p| (*p, "This page could not be fully read.")));
-    let mut blocks = reconstruct(im, &lines, &info, &fallbacks, &fixed);
+    let mut blocks = number_lists(reconstruct(im, &lines, &info, &fallbacks, &fixed, &regions, &assets));
+    link_references(&mut blocks);
     let (mut metadata, titled) = metadata(&pdf, im.filename);
     // A single largest heading at the very start is the title, as with a lone "#" in Markdown.
     let top = |b: &Block| matches!(b.kind, BlockKind::Heading { level: 1, .. });
@@ -196,6 +259,21 @@ pub(crate) fn parse(im: &mut Importer, bytes: &[u8]) -> Result<(Metadata, Vec<Ch
     let chapters = split_by_outline(blocks, &outline, &metadata.title)
         .unwrap_or_else(|blocks| split_chapters(blocks, &metadata.title));
     Ok((metadata, chapters))
+}
+
+/// A bracket alone on a line belongs to the program around it, whatever font it is in.
+fn lone_brackets(lines: &mut [Line]) {
+    let program: Vec<(u32, f64)> = lines.iter().filter(|l| l.code).map(|l| (l.page, l.y)).collect();
+    for line in lines.iter_mut().filter(|l| !l.code) {
+        let text = line.text.trim();
+        if !text.is_empty() && text.len() <= 3 && text.chars().all(|c| "{}();".contains(c)) {
+            let from = program.partition_point(|p| p.0 < line.page);
+            line.code = program[from..]
+                .iter()
+                .take_while(|p| p.0 == line.page)
+                .any(|p| (p.1 - line.y).abs() < line.size * 2.6);
+        }
+    }
 }
 
 fn encrypted() -> ParseError {
@@ -264,6 +342,18 @@ impl FixedWidth {
     }
 
     fn covers(&self, line: &Line) -> bool {
+        // The font's own name settles it, when there is one.
+        let visible = |g: &&Glyph| !line.text[g.start..].starts_with(' ');
+        if line.glyphs.iter().filter(visible).any(|g| g.style.mono) {
+            let foreign = |g: &&Glyph| {
+                !g.style.mono && line.text[g.start..].starts_with(|c: char| c.is_ascii_alphanumeric())
+            };
+            let all = line.glyphs.iter().filter(visible).count();
+            let other = line.glyphs.iter().filter(foreign).count();
+            // Keywords in a statement may be set in another bold font.
+            let statement = line.text.trim_end().ends_with([';', '{', '}', ')']);
+            return other == 0 || (statement && other * 2 <= all && !line.text.contains(". "));
+        }
         let mut width = None;
         let mut letters = 0;
         for glyph in &line.glyphs {
@@ -285,12 +375,12 @@ impl FixedWidth {
     }
 
     /// Splits text into prose and code pieces, for code words inside a sentence.
-    fn pieces(&self, line: &Line) -> Vec<(String, bool)> {
-        let mut out: Vec<(String, bool)> = vec![];
-        let mut push = |text: &str, code: bool| match out.last_mut() {
-            Some((last, kind)) if *kind == code => last.push_str(text),
-            _ if text.is_empty() => {}
-            _ => out.push((text.to_owned(), code)),
+    fn pieces(&self, line: &Line) -> Vec<(Range<usize>, bool)> {
+        let mut out: Vec<(Range<usize>, bool)> = vec![];
+        let mut push = |range: Range<usize>, code: bool| match out.last_mut() {
+            Some((last, kind)) if *kind == code => last.end = range.end,
+            _ if range.is_empty() => {}
+            _ => out.push((range, code)),
         };
         let end_of = |i: usize| line.glyphs.get(i).map_or(line.text.len(), |g| g.start);
         let char_at = |i: usize| line.text[line.glyphs[i].start..].chars().next().unwrap_or(' ');
@@ -299,8 +389,11 @@ impl FixedWidth {
         while i < line.glyphs.len() {
             let width = line.glyphs[i].width;
             let mut end = i;
-            if self.distinct.contains(&width) && char_at(i) != ' ' {
-                while end < line.glyphs.len() && line.glyphs[end].width == width {
+            let mono = line.glyphs[i].style.mono;
+            if (mono || self.distinct.contains(&width)) && char_at(i) != ' ' {
+                while end < line.glyphs.len()
+                    && if mono { line.glyphs[end].style.mono } else { line.glyphs[end].width == width }
+                {
                     end += 1;
                 }
                 while end > i && char_at(end - 1) == ' ' {
@@ -310,30 +403,34 @@ impl FixedWidth {
             let run = || (i..end).map(char_at);
             let boundary = (i == 0 || !line.text[..line.glyphs[i].start].ends_with(char::is_alphanumeric))
                 && (end >= line.glyphs.len() || !char_at(end).is_alphanumeric());
-            if end >= i + 2 && boundary && run().any(|c| !c.is_ascii_digit()) {
-                push(&line.text[done..line.glyphs[i].start], false);
+            if (mono && end > i || end >= i + 2 && boundary) && run().any(|c| !c.is_ascii_digit()) {
+                push(done..line.glyphs[i].start, false);
                 // The next glyph's start would include a space added between glyphs.
                 let last = line.glyphs[end - 1].start;
                 let stop = last + char_at(end - 1).len_utf8().max(1);
-                push(&line.text[line.glyphs[i].start..stop], true);
+                push(line.glyphs[i].start..stop, true);
                 done = stop;
                 i = end;
             } else {
                 i = i.max(end.saturating_sub(1)) + 1;
             }
         }
-        push(&line.text[done..end_of(line.glyphs.len())], false);
+        push(done..end_of(line.glyphs.len()), false);
         out
     }
 }
 
 /// Groups line indexes that share a baseline, top to bottom and left to right.
-fn rows(lines: &[Line], mut indexes: Vec<usize>) -> Vec<Vec<usize>> {
+pub(crate) fn rows(lines: &[Line], mut indexes: Vec<usize>) -> Vec<Vec<usize>> {
     indexes.sort_by(|a, b| lines[*a].y.total_cmp(&lines[*b].y));
     let mut out: Vec<Vec<usize>> = vec![];
     for i in indexes {
         match out.last_mut() {
-            Some(row) if lines[i].y - lines[row[0]].y <= lines[i].size.min(lines[row[0]].size) * 0.4 => {
+            Some(row)
+                if lines[i].region.is_none()
+                    && lines[row[0]].region.is_none()
+                    && lines[i].y - lines[row[0]].y <= lines[i].size.min(lines[row[0]].size) * 0.4 =>
+            {
                 row.push(i)
             }
             _ => out.push(vec![i]),
@@ -409,7 +506,7 @@ fn running_furniture(lines: &[Line], pages: &[Page]) -> HashSet<usize> {
 }
 
 /// Finds the empty strip between two columns. Returns the left edge of the right column.
-fn gutter(lines: &[Line], indexes: &[usize], known: Option<f64>) -> Option<f64> {
+pub(crate) fn gutter(lines: &[Line], indexes: &[usize], known: Option<f64>) -> Option<f64> {
     let code = indexes.iter().filter(|i| lines[**i].code).count();
     if indexes.len() < 4 || code * 2 > indexes.len() {
         return None;
@@ -463,7 +560,7 @@ fn gutter(lines: &[Line], indexes: &[usize], known: Option<f64>) -> Option<f64> 
 }
 
 /// Splits indexes into groups that each read as a single column, in reading order.
-fn columns(
+pub(crate) fn columns(
     lines: &[Line],
     indexes: Vec<usize>,
     known: Option<f64>,
@@ -532,12 +629,17 @@ fn reading_order(lines: Vec<Line>) -> (Vec<Line>, Vec<u32>) {
                 line.glyphs.extend(part.glyphs.iter().map(|g| Glyph { start: g.start + shift, ..*g }));
                 line.text.push_str(&part.text);
                 line.x1 = line.x1.max(part.x1);
-                if part.size > line.size {
+                // A bullet from another font does not set the size of its line.
+                let bullet = starts_with_bullet(&line.text) && line.text.trim().chars().count() == 1;
+                if part.size > line.size || bullet {
                     (line.size, line.y) = (part.size, part.y);
                 }
                 line.gapped |= gap > line.size * 1.5;
                 line.bold &= part.bold;
                 line.code &= part.code;
+                line.listing &= part.listing;
+                line.top = line.top.min(part.top);
+                line.bottom = line.bottom.max(part.bottom);
             }
             out.push(line);
         }
@@ -548,21 +650,19 @@ fn reading_order(lines: Vec<Line>) -> (Vec<Line>, Vec<u32>) {
     (out, irregular)
 }
 
-const BULLETS: [char; 6] = ['•', '◦', '▪', '‣', '●', '■'];
-
-fn starts_with_bullet(text: &str) -> bool {
+pub(crate) fn starts_with_bullet(text: &str) -> bool {
     text.trim_start().starts_with(BULLETS)
 }
 
-fn half(size: f64) -> i64 {
+pub(crate) fn half(size: f64) -> i64 {
     (size * 2.0).round() as i64
 }
 
 /// Sizes and spacing of ordinary text, which everything else is judged against.
-struct Metrics {
+pub(crate) struct Metrics {
     /// Half points.
-    body: i64,
-    leading: f64,
+    pub body: i64,
+    pub leading: f64,
     headings: Vec<i64>,
     /// Bold stands out, so a bold line on its own is a heading.
     bold_stands_out: bool,
@@ -597,8 +697,18 @@ impl Metrics {
         Self { body, leading, headings, bold_stands_out: bold * 4 < lines.len() }
     }
 
-    fn level(&self, line: &Line) -> Option<u8> {
-        if !line.text.chars().any(char::is_alphabetic) {
+    pub fn level(&self, line: &Line) -> Option<u8> {
+        if line.region.is_some() || line.listing || !line.text.chars().any(char::is_alphabetic) {
+            return None;
+        }
+        // Large brackets and sums make a formula look like a heading.
+        let words =
+            line.text.split_whitespace().filter(|w| w.chars().filter(|c| c.is_alphabetic()).count() > 2);
+        let math = line.glyphs.iter().filter(|g| g.style.math || g.style.script != 0).count();
+        if math * 5 >= line.glyphs.len() * 2 && words.clone().count() < 3 {
+            return None;
+        }
+        if line.text.contains(['=', '∑', '∏', '∫']) && words.count() < 3 {
             return None;
         }
         if let Some(rank) = self.headings.iter().position(|s| *s == half(line.size)) {
@@ -614,15 +724,16 @@ impl Metrics {
         line.code && self.level(line).is_none()
     }
 
-    /// `right` is how far lines around the previous one reach.
-    fn joins(&self, open: &[&Line], line: &Line, right: f64) -> bool {
+    /// `right` is how far lines around the previous one reach. `interrupted` says that a figure or
+    /// note stands between them.
+    fn joins(&self, open: &[&Line], line: &Line, right: f64, interrupted: bool) -> bool {
         let Some(prev) = open.last() else { return false };
-        if prev.turn != line.turn {
+        if prev.turn != line.turn || prev.region.is_some() || line.region.is_some() || line.note.is_some() {
             return false;
         }
         let gap = line.y - prev.y;
         // The next page, or the top of the next column.
-        let jumped = prev.page != line.page || gap <= 0.0;
+        let jumped = prev.page != line.page || gap <= 0.0 || interrupted;
         if self.is_code(prev) != self.is_code(line) {
             // A wrapped sentence can leave a line holding nothing but a code word.
             let mid = !prev.text.trim_end().ends_with(['.', ':', '!', '?']);
@@ -630,10 +741,18 @@ impl Metrics {
             return !self.is_code(open[0]) && !jumped && left && mid && gap <= self.leading * 1.15;
         }
         if self.is_code(line) {
-            return open.iter().all(|l| self.is_code(l))
+            return open.iter().all(|l| self.is_code(l) && l.listing == line.listing)
+                && !(line.listing && prev.page == line.page && first_number(line) == Some(1))
                 && (prev.page != line.page || (gap > 0.0 && gap <= line.size * 3.2));
         }
         if starts_with_bullet(&line.text) || self.level(prev) != self.level(line) {
+            return false;
+        }
+        // "2. ..." after "1. ...", or "1. ..." after a colon, is the next item of a list.
+        if let Some(n) = counted(&line.text)
+            && (n > 1 && counted(&open[0].text) == Some(n - 1)
+                || n == 1 && prev.text.trim_end().ends_with(':'))
+        {
             return false;
         }
         let heading = self.level(line).is_some();
@@ -660,6 +779,11 @@ impl Metrics {
             return false;
         }
         if hanging {
+            return true;
+        }
+        if prev.text.trim_end().ends_with(['-', '\u{2010}', '\u{ad}'])
+            && line.text.trim_start().starts_with(char::is_lowercase)
+        {
             return true;
         }
         // The next word would have fitted, so the line was ended on purpose.
@@ -691,48 +815,638 @@ impl Metrics {
     }
 }
 
+/// The step number at the start of a line of an algorithm.
+fn first_number(line: &Line) -> Option<u32> {
+    line.text.split_whitespace().next()?.parse().ok()
+}
+
+/// Turns lines into blocks.
+struct Builder<'a> {
+    pages: HashMap<u32, &'a Page>,
+    metrics: Metrics,
+    fixed: &'a FixedWidth,
+    /// Block IDs of notes, by page and marker.
+    notes: HashMap<(u32, String), String>,
+    /// Markers of notes without any text, by block ID.
+    lost: HashMap<String, String>,
+    /// Words the book spells with a hyphen inside a line, such as "positive-definite".
+    compounds: HashSet<String>,
+    regions: &'a [Region],
+    assets: &'a [Option<String>],
+    source: Provenance,
+    out: Vec<Block>,
+}
+
 fn reconstruct(
     im: &Importer,
     lines: &[Line],
     pages: &[Page],
     fallbacks: &HashMap<u32, &str>,
     fixed: &FixedWidth,
+    regions: &[Region],
+    assets: &[Option<String>],
 ) -> Vec<Block> {
-    let metrics = Metrics::measure(lines, pages.len());
-    let numbered: HashMap<u32, &Page> = pages.iter().map(|p| (p.number, p)).collect();
-    let mut out: Vec<Block> = vec![];
+    let mut b = Builder {
+        pages: pages.iter().map(|p| (p.number, p)).collect(),
+        metrics: Metrics::measure(lines, pages.len()),
+        fixed,
+        notes: lines.iter().filter_map(|l| Some(((l.page, l.note.clone()?), new_id()))).collect(),
+        regions,
+        assets,
+        source: im.native(),
+        out: vec![],
+        lost: HashMap::new(),
+        compounds: compounds(lines),
+    };
+    // Captioned figures and notes wait until the paragraph they interrupt is complete.
+    let floats = |l: &Line| l.note.is_some() || l.region.is_some_and(|i| !regions[i].caption.is_empty());
     let mut open: Vec<&Line> = vec![];
-    let reach = metrics.reach(lines);
+    let mut waiting: Vec<Vec<&Line>> = vec![];
+    let reach = b.metrics.reach(lines);
     let mut right = 0.0;
     let mut remaining = lines.iter().zip(&reach).peekable();
-    let close = |open: &mut Vec<&Line>, out: &mut Vec<Block>| {
-        let lines = std::mem::take(open);
-        if !lines.is_empty() {
-            push_block(im, &lines, &numbered, &metrics, fixed, out);
-        }
-    };
     for page in pages {
         while let Some((line, reach)) = remaining.next_if(|l| l.0.page == page.number) {
-            if !metrics.joins(&open, line, right) {
-                close(&mut open, &mut out);
+            if floats(line) {
+                waiting.push(vec![line]);
+                continue;
+            }
+            // A number set apart from its note.
+            if let Some(note) = waiting.last_mut()
+                && let [number] = note[..]
+                && number.note.as_deref() == Some(number.text.trim())
+                && number.page == line.page
+                && (number.y - line.y).abs() < line.size * 0.6
+                && line.x0 > number.x0
+            {
+                note.push(line);
+                continue;
+            }
+            // Further lines of a note.
+            if let Some(note) = waiting.last_mut()
+                && note[0].note.is_some()
+                && note[0].page == line.page
+                && (half(line.size) - half(note[0].size)).abs() <= 1
+                && b.metrics.joins(note, line, 0.0, false)
+            {
+                note.push(line);
+                continue;
+            }
+            if !b.metrics.joins(&open, line, right, !waiting.is_empty()) {
+                b.close(&mut open, &mut waiting);
             }
             open.push(line);
             right = *reach;
         }
         if let Some(reason) = fallbacks.get(&page.number) {
-            close(&mut open, &mut out);
-            let provenance = Provenance { page: Some(page.number), ..im.native() };
-            out.push(Block::new(
+            b.close(&mut open, &mut waiting);
+            let provenance = Provenance { page: Some(page.number), ..b.source.clone() };
+            b.out.push(Block::new(
                 BlockKind::PageFallback { page: page.number, reason: (*reason).into() },
                 vec![provenance],
             ));
         }
     }
-    close(&mut open, &mut out);
+    b.close(&mut open, &mut waiting);
+    if !b.lost.is_empty() {
+        let lost = std::mem::take(&mut b.lost);
+        walk_blocks_mut(&mut b.out, &mut |block| {
+            block.inline_groups_mut().into_iter().for_each(|group| unlink_notes(group, &lost));
+        });
+    }
+    b.out
+}
+
+/// The first or last piece of text in a run, inside any styling.
+fn edge_text(run: &mut [Inline], last: bool) -> Option<&mut String> {
+    let edge = if last { run.last_mut() } else { run.first_mut() }?;
+    match edge {
+        Inline::Text { value } => Some(value),
+        other => edge_text(other.children_mut()?, last),
+    }
+}
+
+fn styled(text: &str, style: Style) -> Inline {
+    // Some fonts strike the sign through with a separate slash.
+    let mut out = Inline::text(text.replace("/≡", "≢"));
+    if style.script == 1 {
+        out = Inline::Superscript { children: vec![out] };
+    } else if style.script == -1 {
+        out = Inline::Subscript { children: vec![out] };
+    }
+    if style.italic {
+        out = Inline::Emphasis { children: vec![out] };
+    }
+    if style.bold {
+        out = Inline::Strong { children: vec![out] };
+    }
     out
 }
 
-fn provenance(im: &Importer, lines: &[&Line], pages: &HashMap<u32, &Page>) -> Vec<Provenance> {
+/// Joins styled runs that a line break or space cut in two.
+fn join_runs(run: Vec<Inline>) -> Vec<Inline> {
+    let mut out: Vec<Inline> = vec![];
+    for inline in run {
+        let gap = matches!(out.last(), Some(Inline::Text { value }) if value.trim().is_empty());
+        let at = out.len().checked_sub(1 + usize::from(gap));
+        match (at.map(|i| &mut out[i]), inline) {
+            (Some(Inline::Emphasis { children }), Inline::Emphasis { children: more })
+            | (Some(Inline::Strong { children }), Inline::Strong { children: more }) => {
+                if gap {
+                    children.push(Inline::text(" "));
+                }
+                children.extend(more);
+                let joined = join_runs(std::mem::take(children));
+                *children = joined;
+                if gap {
+                    out.pop();
+                }
+            }
+            (Some(Inline::Superscript { children }), Inline::Superscript { children: more })
+            | (Some(Inline::Subscript { children }), Inline::Subscript { children: more })
+                if !gap =>
+            {
+                children.extend(more)
+            }
+            (_, inline) => out.push(inline),
+        }
+    }
+    out
+}
+
+impl Builder<'_> {
+    fn close(&mut self, open: &mut Vec<&Line>, waiting: &mut Vec<Vec<&Line>>) {
+        for lines in std::iter::once(std::mem::take(open)).chain(waiting.drain(..)) {
+            let Some(first) = lines.first() else { continue };
+            match first.region {
+                Some(i) => self.push_region(i),
+                None if first.note.is_some() => self.push_note(&lines),
+                None => self.push_text(&lines),
+            }
+        }
+    }
+
+    /// Text with its styling. Headings keep only raised and lowered parts, since they have a style
+    /// of their own.
+    fn inlines(&self, lines: &[&Line], heading: bool) -> Vec<Inline> {
+        let mut run: Vec<Inline> = vec![];
+        let mut tail = String::new();
+        for line in lines {
+            // "recon-" + "struct" was split by the typesetter; "well-" + "Known" was not.
+            let trimmed = line.text.trim_start();
+            let hyphenated = tail.ends_with(['-', '\u{ad}', '\u{2010}'])
+                && tail.chars().rev().nth(1).is_some_and(char::is_alphabetic)
+                && trimmed.starts_with(char::is_lowercase);
+            if hyphenated && let Some(value) = edge_text(&mut run, true) {
+                value.truncate(value.trim_end().len());
+                if !self.compounds.contains(&compound(&tail, trimmed)) {
+                    value.pop();
+                }
+            } else if !run.is_empty() {
+                run.push(Inline::text(" "));
+            }
+            let references = pdf_regions::references(line);
+            for (range, code) in self.fixed.pieces(line) {
+                if code {
+                    run.push(Inline::Code { value: line.text[range].to_owned() });
+                } else {
+                    self.style(line, range, &references, heading, &mut run);
+                }
+            }
+            tail = line.text.trim_end().to_owned();
+        }
+        tidy(join_runs(run))
+    }
+
+    fn style(
+        &self,
+        line: &Line,
+        range: Range<usize>,
+        references: &[(usize, usize, String)],
+        heading: bool,
+        run: &mut Vec<Inline>,
+    ) {
+        let from = line.glyphs.partition_point(|g| g.start < range.start);
+        let to = line.glyphs.partition_point(|g| g.start < range.end);
+        let end_of = |i: usize| if i < to { line.glyphs[i].start } else { range.end };
+        let style_of = |i: usize| {
+            let s = line.glyphs[i].style;
+            Style {
+                bold: s.bold && !heading,
+                italic: s.italic && !heading,
+                math: false,
+                mono: false,
+                script: s.script,
+            }
+        };
+        // Text before the first glyph, such as an added space.
+        let start = if from < to { line.glyphs[from].start } else { range.end };
+        if range.start < start {
+            run.push(Inline::text(&line.text[range.start..start]));
+        }
+        let mut i = from;
+        while i < to {
+            if let Some((_, end, marker)) = references.iter().find(|r| r.0 == i)
+                && let Some(id) = self.notes.get(&(line.page, marker.clone()))
+            {
+                run.push(Inline::FootnoteRef { target: id.clone() });
+                if line.text[..end_of(*end)].ends_with(' ') {
+                    run.push(Inline::text(" "));
+                }
+                i = (*end).max(i + 1);
+                continue;
+            }
+            let style = style_of(i);
+            let mut end = i + 1;
+            while end < to && !references.iter().any(|r| r.0 == end) {
+                // Spaces take the style around them.
+                let blank = line.text[line.glyphs[end].start..end_of(end + 1)].trim().is_empty();
+                if style_of(end) != style && !(blank && style.script == 0) {
+                    break;
+                }
+                end += 1;
+            }
+            let text = &line.text[line.glyphs[i].start..end_of(end)];
+            let solid = text.trim_end();
+            if !solid.is_empty() {
+                run.push(styled(solid, style));
+            }
+            if solid.len() < text.len() {
+                run.push(Inline::text(" "));
+            }
+            i = end;
+        }
+    }
+
+    fn push_note(&mut self, lines: &[&Line]) {
+        let marker = lines[0].note.clone().unwrap_or_default();
+        let provenance = provenance(&self.source, lines, &self.pages);
+        let mut inlines = self.inlines(lines, false);
+        if let Some(text) = edge_text(&mut inlines, false)
+            && let Some(rest) = text.trim_start().strip_prefix(marker.as_str())
+        {
+            *text = rest.trim_start_matches(['.', ')']).to_owned();
+        }
+        let inlines = tidy(inlines);
+        if inlines.is_empty() {
+            // The mark in the text has nothing to lead to.
+            if let Some(id) = self.notes.get(&(lines[0].page, marker.clone())) {
+                self.lost.insert(id.clone(), marker);
+            }
+            return;
+        }
+        let text = Block::new(BlockKind::Paragraph { inlines }, provenance.clone());
+        let mut note =
+            Block::new(BlockKind::Footnote { label: marker.clone(), blocks: vec![text] }, provenance);
+        // A marker used twice on a page names the first note.
+        if let Some(id) = self.notes.get(&(lines[0].page, marker))
+            && !self.out.iter().rev().take(200).any(|b| b.id == *id)
+        {
+            note.id.clone_from(id);
+        }
+        self.out.push(note);
+    }
+
+    fn push_region(&mut self, index: usize) {
+        let region = &self.regions[index];
+        let asset = self.assets[index].clone();
+        let page = self.pages.get(&region.page);
+        let unit = |v: f64, of: f64| ((v / of).clamp(0.0, 1.0) * 10_000.0).round() / 10_000.0;
+        let [x0, y0, x1, y1] = region.area;
+        let method = if region.grid.is_some() { "layout" } else { "crop" };
+        let provenance = vec![Provenance {
+            page: Some(region.page),
+            bbox: page
+                .map(|p| [unit(x0, p.width), unit(y0, p.height), unit(x1, p.width), unit(y1, p.height)]),
+            method: method.into(),
+            ..self.source.clone()
+        }];
+        let caption: Vec<&Line> = region.caption.iter().collect();
+        let caption = self.inlines(&caption, false);
+        let text = region.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let kind = if let Some(grid) = &region.grid {
+            let rows = grid
+                .rows
+                .iter()
+                .enumerate()
+                .map(|(r, row)| {
+                    row.iter()
+                        .map(|cell| Cell {
+                            header: r < grid.headers,
+                            col_span: 1,
+                            row_span: 1,
+                            inlines: self.inlines(&cell.iter().collect::<Vec<_>>(), r < grid.headers),
+                        })
+                        .collect()
+                })
+                .collect();
+            BlockKind::Table { caption, rows }
+        } else {
+            match (region.kind, asset) {
+                (Kind::Equation, Some(id)) => BlockKind::Equation {
+                    latex: String::new(),
+                    display: true,
+                    asset_id: Some(id),
+                    alt: Some(if text.is_empty() { "Formula without a text version".into() } else { text }),
+                },
+                (_, Some(asset_id)) => {
+                    let what = match region.kind {
+                        Kind::WholePage => {
+                            format!("Page {} of the original, shown as a picture.", region.page)
+                        }
+                        Kind::Table => format!("Table from page {} of the original.", region.page),
+                        _ => format!("Picture from page {} of the original.", region.page),
+                    };
+                    let words: String = text.chars().take(2000).collect();
+                    let alt = if words.is_empty() { what } else { format!("{what} Text in it: {words}") };
+                    BlockKind::Figure { asset_id, alt, decorative: false, caption }
+                }
+                // Nothing could be drawn, so at least keep the words.
+                (_, None) => {
+                    for inlines in [tidy(vec![Inline::text(text)]), caption] {
+                        if !inlines.is_empty() {
+                            self.out.push(Block::new(BlockKind::Paragraph { inlines }, provenance.clone()));
+                        }
+                    }
+                    return;
+                }
+            }
+        };
+        self.out.push(Block::new(kind, provenance));
+    }
+
+    fn push_text(&mut self, lines: &[&Line]) {
+        let provenance = provenance(&self.source, lines, &self.pages);
+        if self.metrics.is_code(lines[0]) {
+            let text = if lines[0].listing { listing_text(lines) } else { code_text(lines) };
+            self.out.push(Block::new(BlockKind::Code { language: String::new(), text }, provenance));
+            return;
+        }
+        let level = self.metrics.level(lines[0]);
+        let mut inlines = self.inlines(lines, level.is_some());
+        if starts_with_bullet(&lines[0].text)
+            && let Some(value) = edge_text(&mut inlines, false)
+        {
+            *value = value.trim_start().trim_start_matches(BULLETS).to_owned();
+            let inlines = tidy(inlines);
+            if inlines.is_empty() {
+                return;
+            }
+            let item =
+                ListItem { blocks: vec![Block::new(BlockKind::Paragraph { inlines }, provenance.clone())] };
+            if let Some(Block { kind: BlockKind::List { items, .. }, provenance: whole, .. }) =
+                self.out.last_mut()
+            {
+                items.push(item);
+                whole.extend(provenance);
+            } else {
+                let kind = BlockKind::List { ordered: false, start: 1, items: vec![item] };
+                self.out.push(Block::new(kind, provenance));
+            }
+            return;
+        }
+        if inlines.is_empty() {
+            return;
+        }
+        let kind = match level.filter(|_| inline_text(&inlines).chars().count() <= 200) {
+            Some(level) => BlockKind::Heading { level, inlines },
+            None => BlockKind::Paragraph { inlines },
+        };
+        self.out.push(Block::new(kind, provenance));
+    }
+}
+
+/// Lays out the steps of an algorithm, with the numbers in a column of their own.
+fn listing_text(lines: &[&Line]) -> String {
+    // Where the step itself begins, after its number.
+    let steps: Vec<(Option<u32>, usize, f64)> = lines
+        .iter()
+        .map(|line| {
+            let number = first_number(line);
+            let skip = if number.is_some() {
+                line.text.find(|c: char| !c.is_ascii_digit() && c != ' ').unwrap_or(line.text.len())
+            } else {
+                0
+            };
+            let x = line.glyphs.iter().find(|g| g.start >= skip).map_or(line.x0, |g| g.x);
+            (number, skip, x)
+        })
+        .collect();
+    let left = steps.iter().map(|s| s.2).fold(f64::INFINITY, f64::min);
+    let digits = steps.iter().filter_map(|s| s.0).max().map_or(1, |n| n.to_string().len());
+    let mut out = String::new();
+    for (line, (number, skip, x)) in lines.iter().zip(steps) {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        let indent = ((x - left) / (line.size * 0.5)).round().clamp(0.0, 80.0) as usize;
+        let number = number.map(|n| n.to_string()).unwrap_or_default();
+        out.push_str(&format!("{number:>digits$}  {}{}", " ".repeat(indent), line.text[skip..].trim_end()));
+    }
+    out
+}
+
+const LETTERS_ONLY: fn(char) -> bool = |c| !c.is_alphabetic();
+
+/// The word made by the end of one line and the start of the next, with its hyphen.
+fn compound(tail: &str, next: &str) -> String {
+    let tail = tail.trim_end_matches(['-', '\u{ad}', '\u{2010}']);
+    let left = tail.rsplit(LETTERS_ONLY).next().unwrap_or_default();
+    let right = next.split(LETTERS_ONLY).next().unwrap_or_default();
+    format!("{left}-{right}").to_lowercase()
+}
+
+/// Hyphenated words found inside lines, unless the book mostly writes them as one word.
+fn compounds(lines: &[Line]) -> HashSet<String> {
+    let mut hyphenated: HashMap<String, usize> = HashMap::new();
+    let mut plain: HashMap<String, usize> = HashMap::new();
+    for line in lines.iter().filter(|l| !l.code && l.region.is_none()) {
+        for word in line.text.split(|c: char| !c.is_alphabetic() && !matches!(c, '-' | '\u{2010}')) {
+            let word = word.to_lowercase().replace('\u{2010}', "-");
+            let parts: Vec<&str> = word.split('-').collect();
+            // "end-of-file" may break at either hyphen.
+            for pair in parts.windows(2).filter(|p| p.iter().all(|w| !w.is_empty())) {
+                *hyphenated.entry(pair.join("-")).or_default() += 1;
+            }
+            if let [one] = parts[..]
+                && one.len() > 3
+            {
+                *plain.entry(one.to_owned()).or_default() += 1;
+            }
+        }
+    }
+    hyphenated.retain(|word, times| plain.get(&word.replace('-', "")).is_none_or(|p| p < times));
+    hyphenated.into_keys().collect()
+}
+
+/// Reads 3 from a line that starts with "3. ".
+fn counted(text: &str) -> Option<u32> {
+    let (number, rest) = text.trim_start().split_once('.')?;
+    (number.len() <= 3 && rest.starts_with(' ')).then(|| number.parse().ok())?
+}
+
+/// The number at the start of "3. Text", when text follows.
+fn item_number(block: &Block) -> Option<u32> {
+    let BlockKind::Paragraph { inlines } = &block.kind else { return None };
+    let text = inline_text(inlines);
+    let (number, rest) = text.split_once('.')?;
+    let ready = number.len() <= 3 && rest.starts_with(' ') && rest.trim().len() > 1;
+    // The number and its dot must share one piece of text to be taken off.
+    let first = inline_text(inlines.get(..1)?);
+    if ready && first.len() > number.len() { number.parse().ok() } else { None }
+}
+
+/// Turns paragraphs that count up, "1. ...", "2. ...", into a numbered list.
+fn number_lists(blocks: Vec<Block>) -> Vec<Block> {
+    let numbers: Vec<Option<u32>> = blocks.iter().map(item_number).collect();
+    let counts_up = |a: Option<&Option<u32>>, b: Option<&Option<u32>>| match (a, b) {
+        (Some(Some(a)), Some(Some(b))) => a + 1 == *b,
+        _ => false,
+    };
+    let mut out: Vec<Block> = Vec::with_capacity(blocks.len());
+    for (i, mut block) in blocks.into_iter().enumerate() {
+        let continues = i > 0 && counts_up(numbers.get(i - 1), numbers.get(i));
+        let begins = !continues && counts_up(numbers.get(i), numbers.get(i + 1));
+        if !continues && !begins {
+            out.push(block);
+            continue;
+        }
+        if let BlockKind::Paragraph { inlines } = &mut block.kind {
+            if let Some(text) = edge_text(inlines, false)
+                && let Some((_, rest)) = text.split_once('.')
+            {
+                *text = rest.trim_start().to_owned();
+            }
+            *inlines = tidy(std::mem::take(inlines));
+        }
+        let provenance = block.provenance.clone();
+        let item = ListItem { blocks: vec![block] };
+        if continues
+            && let Some(Block { kind: BlockKind::List { items, .. }, provenance: whole, .. }) = out.last_mut()
+        {
+            items.push(item);
+            whole.extend(provenance);
+        } else {
+            let start = numbers[i].unwrap_or(1).into();
+            out.push(Block::new(BlockKind::List { ordered: true, start, items: vec![item] }, provenance));
+        }
+    }
+    out
+}
+
+/// Keeps the number of a note that could not be read as plain raised text.
+fn unlink_notes(run: &mut [Inline], lost: &HashMap<String, String>) {
+    for inline in run {
+        if let Inline::FootnoteRef { target } = inline
+            && let Some(marker) = lost.get(target)
+        {
+            *inline = styled(marker, Style { script: 1, ..Style::default() });
+        } else if let Some(children) = inline.children_mut() {
+            unlink_notes(children, lost);
+        }
+    }
+}
+
+/// Turns "see Figure 3.1" into a link when that figure is in the book.
+fn link_references(blocks: &mut [Block]) {
+    let mut targets: HashMap<(&'static str, String), String> = HashMap::new();
+    walk_blocks(blocks, &mut |b| {
+        let (text, only) = match &b.kind {
+            BlockKind::Figure { caption, .. } | BlockKind::Table { caption, .. } => {
+                (inline_text(caption), None)
+            }
+            // The title of a formula stands above it as a line of its own.
+            // So may that of a program listing, where it is set apart by its style.
+            BlockKind::Paragraph { inlines } => {
+                let styled = matches!(inlines.first(), Some(Inline::Strong { .. } | Inline::Emphasis { .. }));
+                (inline_text(inlines), (!styled).then_some("equation"))
+            }
+            BlockKind::Equation { alt: Some(alt), .. } => {
+                // A number in brackets at the end names the formula.
+                let number = alt.trim_end().strip_suffix(')').and_then(|t| t.rsplit_once('('));
+                if let Some((_, n)) = number.filter(|(_, n)| {
+                    n.contains('.')
+                        && n.len() <= 8
+                        && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '.')
+                }) {
+                    targets.entry(("equation", n.into())).or_insert_with(|| b.id.clone());
+                }
+                return;
+            }
+            _ => return,
+        };
+        if let Some((kind, number, _)) = pdf_regions::label(&text)
+            && only.is_none_or(|k| k == kind)
+        {
+            targets.entry((kind, number)).or_insert_with(|| b.id.clone());
+        }
+    });
+    if targets.is_empty() {
+        return;
+    }
+    walk_blocks_mut(blocks, &mut |b| {
+        let own = b.id.clone();
+        for group in b.inline_groups_mut() {
+            link_run(group, &targets, &own);
+        }
+    });
+}
+
+fn link_run(run: &mut Vec<Inline>, targets: &HashMap<(&'static str, String), String>, own: &str) {
+    let mut out = Vec::with_capacity(run.len());
+    for mut inline in run.drain(..) {
+        if matches!(inline, Inline::Link { .. }) {
+            out.push(inline);
+            continue;
+        }
+        if let Some(children) = inline.children_mut() {
+            link_run(children, targets, own);
+        }
+        let Inline::Text { value } = inline else {
+            out.push(inline);
+            continue;
+        };
+        let mut done = 0;
+        let mut at = 0;
+        while let Some(next) = value[at..].find(['F', 'T', 'E', 'e']) {
+            let start = at + next;
+            at = start + 1;
+            if value[..start].ends_with(char::is_alphanumeric) {
+                continue;
+            }
+            let rest = &value[start..];
+            let numbered =
+                ["equation (", "Equation ("].iter().find_map(|w| rest.strip_prefix(w)).and_then(|r| {
+                    let number = &r[..r.find(')')?];
+                    Some(("equation", number.to_owned(), "equation (".len() + number.len() + 1))
+                });
+            let Some((kind, number, length)) = numbered.or_else(|| pdf_regions::label(rest)) else {
+                continue;
+            };
+            // "Figure 2.2a" may mean part a of figure 2.2.
+            let short = number.trim_end_matches(|c: char| c.is_ascii_lowercase()).to_owned();
+            let Some(target) = targets.get(&(kind, number)).or_else(|| targets.get(&(kind, short))) else {
+                continue;
+            };
+            if target == own {
+                continue;
+            }
+            if done < start {
+                out.push(Inline::text(&value[done..start]));
+            }
+            let children = vec![Inline::text(&value[start..start + length])];
+            out.push(Inline::Link { href: format!("#{target}"), children });
+            done = start + length;
+            at = done;
+        }
+        if done < value.len() {
+            out.push(Inline::text(&value[done..]));
+        }
+    }
+    *run = out;
+}
+
+fn provenance(source: &Provenance, lines: &[&Line], pages: &HashMap<u32, &Page>) -> Vec<Provenance> {
     let mut out = vec![];
     for on_page in lines.chunk_by(|a, b| a.page == b.page) {
         let number = on_page[0].page;
@@ -750,7 +1464,7 @@ fn provenance(im: &Importer, lines: &[&Line], pages: &HashMap<u32, &Page>) -> Ve
             ]
         });
         let bbox = bbox.filter(|b| b[0] <= b[2] && b[1] <= b[3]);
-        out.push(Provenance { page: Some(number), bbox, method: "layout".into(), ..im.native() });
+        out.push(Provenance { page: Some(number), bbox, method: "layout".into(), ..source.clone() });
     }
     out
 }
@@ -783,70 +1497,10 @@ fn code_text(lines: &[&Line]) -> String {
     out
 }
 
-fn push_block(
-    im: &Importer,
-    lines: &[&Line],
-    pages: &HashMap<u32, &Page>,
-    metrics: &Metrics,
-    fixed: &FixedWidth,
-    out: &mut Vec<Block>,
-) {
-    let provenance = provenance(im, lines, pages);
-    if metrics.is_code(lines[0]) {
-        out.push(Block::new(BlockKind::Code { language: String::new(), text: code_text(lines) }, provenance));
-        return;
-    }
-    let mut run: Vec<Inline> = vec![];
-    let mut tail = String::new();
-    for line in lines {
-        // "recon-" + "struct" was split by the typesetter; "well-" + "Known" was not.
-        let trimmed = line.text.trim_start();
-        let hyphenated = tail.ends_with(['-', '\u{ad}', '\u{2010}'])
-            && tail.chars().rev().nth(1).is_some_and(char::is_alphabetic)
-            && trimmed.starts_with(char::is_lowercase);
-        if hyphenated && let Some(Inline::Text { value }) = run.last_mut() {
-            value.truncate(value.trim_end().len());
-            value.pop();
-        } else if !run.is_empty() {
-            run.push(Inline::text(" "));
-        }
-        for (value, code) in fixed.pieces(line) {
-            run.push(if code { Inline::Code { value } } else { Inline::text(value) });
-        }
-        tail = line.text.trim_end().to_owned();
-    }
-    let mut inlines = tidy(run);
-    if starts_with_bullet(&lines[0].text)
-        && let Some(Inline::Text { value }) = inlines.first_mut()
-    {
-        *value = value.trim_start().trim_start_matches(BULLETS).to_owned();
-        let inlines = tidy(inlines);
-        if inlines.is_empty() {
-            return;
-        }
-        let item =
-            ListItem { blocks: vec![Block::new(BlockKind::Paragraph { inlines }, provenance.clone())] };
-        if let Some(Block { kind: BlockKind::List { items, .. }, provenance: whole, .. }) = out.last_mut() {
-            items.push(item);
-            whole.extend(provenance);
-        } else {
-            out.push(Block::new(BlockKind::List { ordered: false, start: 1, items: vec![item] }, provenance));
-        }
-        return;
-    }
-    if inlines.is_empty() {
-        return;
-    }
-    let kind = match metrics.level(lines[0]).filter(|_| inline_text(&inlines).chars().count() <= 200) {
-        Some(level) => BlockKind::Heading { level, inlines },
-        None => BlockKind::Paragraph { inlines },
-    };
-    out.push(Block::new(kind, provenance));
-}
-
-/// Uses the author's own bookmarks as chapters. Hands the blocks back if there are too few.
+/// Uses the author's own bookmarks as parts, chapters and section headings. Hands the blocks back if
+/// there are too few.
 fn split_by_outline(
-    blocks: Vec<Block>,
+    mut blocks: Vec<Block>,
     outline: &[(usize, String, u32)],
     title: &str,
 ) -> Result<Vec<Chapter>, Vec<Block>> {
@@ -866,48 +1520,125 @@ fn split_by_outline(
         }
         level = *next;
     }
-    let mut entries: Vec<(&str, u32)> =
-        outline.iter().filter(|e| e.0 <= level).map(|e| (e.1.as_str(), e.2)).collect();
-    entries.sort_by_key(|e| e.1);
+    struct Entry<'a> {
+        depth: usize,
+        name: &'a str,
+        page: u32,
+        /// Holds deeper entries.
+        parent: bool,
+    }
+    let mut entries: Vec<Entry<'_>> = outline
+        .iter()
+        .enumerate()
+        .map(|(i, (depth, name, page))| {
+            let parent = outline.get(i + 1).is_some_and(|n| n.0 > *depth);
+            Entry { depth: *depth, name, page: *page, parent }
+        })
+        .collect();
+    entries.sort_by_key(|e| e.page);
     let fold =
         |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
     let page_of = |b: &Block| b.provenance.first().and_then(|p| p.page).unwrap_or(0);
-    let mut starts: Vec<(usize, &str, bool)> = vec![];
-    for (name, page) in entries {
-        let from = starts.last().map_or(0, |s| s.0 + 1).max(blocks.partition_point(|b| page_of(b) < page));
-        let wanted = fold(name);
-        let on_page = blocks[from.min(blocks.len())..].iter().take_while(|b| page_of(b) == page);
+    // Block index, name, whether that block is the title itself, whether it begins a part.
+    let mut starts: Vec<(usize, &str, bool, bool)> = vec![];
+    let mut next = 0;
+    let mut sections: HashSet<usize> = HashSet::new();
+    for entry in &entries {
+        let from = next.max(blocks.partition_point(|b| page_of(b) < entry.page));
+        let wanted = fold(entry.name);
+        let on_page = blocks[from.min(blocks.len())..].iter().take_while(|b| page_of(b) == entry.page);
         let hit = on_page.clone().position(|b| {
             let text = fold(&own_text(b));
+            let number = text.len().saturating_sub(wanted.len());
             !text.is_empty()
                 && matches!(b.kind, BlockKind::Heading { .. } | BlockKind::Paragraph { .. })
-                && (text == wanted || (text.chars().count() >= 4 && wanted.ends_with(&text)))
+                && (text == wanted
+                    || (text.chars().count() >= 4 && wanted.ends_with(&text))
+                    || (wanted.len() >= 6 && number <= 8 && text.ends_with(&wanted)))
         });
-        match hit {
-            Some(at) => starts.push((from + at, name, true)),
-            None if from < blocks.len() => starts.push((from, name, false)),
-            None => {}
+        if entry.depth > level {
+            // Bookmarks below chapters confirm which lines are section headings.
+            if let Some(at) = hit
+                && let BlockKind::Heading { inlines, .. } | BlockKind::Paragraph { inlines } =
+                    &mut blocks[from + at].kind
+            {
+                let inlines = std::mem::take(inlines);
+                blocks[from + at].kind =
+                    BlockKind::Heading { level: (entry.depth - level).min(5) as u8, inlines };
+                sections.insert(from + at);
+                next = from + at + 1;
+            }
+            continue;
         }
+        let part = entry.depth < level && entry.parent;
+        match hit {
+            Some(at) => starts.push((from + at, entry.name, true, part)),
+            None if from < blocks.len() => starts.push((from, entry.name, false, part)),
+            None => continue,
+        }
+        next = starts.last().map_or(0, |s| s.0 + usize::from(s.2));
     }
+    // Headings the bookmarks do not mention rank below those they do.
+    let deepest = sections
+        .iter()
+        .filter_map(
+            |i| if let BlockKind::Heading { level, .. } = blocks[*i].kind { Some(level) } else { None },
+        )
+        .max();
     let mut chapters: Vec<Chapter> = vec![];
     let mut starts = starts.into_iter().peekable();
-    for (i, block) in blocks.into_iter().enumerate() {
-        if let Some((_, name, is_heading)) = starts.next_if(|s| s.0 == i) {
-            let provenance = block.provenance.clone();
-            let id = if is_heading { block.id.clone() } else { new_id() };
-            chapters.push(Chapter { id, title: name.into(), blocks: vec![], provenance });
-            if is_heading {
-                continue;
+    for (i, mut block) in blocks.into_iter().enumerate() {
+        if let (Some(deepest), BlockKind::Heading { level, .. }) = (deepest, &mut block.kind)
+            && !sections.contains(&i)
+        {
+            *level = (deepest + 1).min(6);
+        }
+        let mut is_title = false;
+        while let Some((_, name, titled, part)) = starts.next_if(|s| s.0 == i) {
+            is_title = titled;
+            let id = if titled { block.id.clone() } else { new_id() };
+            let mut chapter = Chapter::new(id, name, block.provenance.clone());
+            chapter.part = part.then(|| name.to_owned());
+            chapters.push(chapter);
+            if titled {
+                break;
             }
         }
+        if is_title {
+            continue;
+        }
         if chapters.is_empty() {
-            chapters.push(Chapter { id: new_id(), title: title.into(), blocks: vec![], provenance: vec![] });
+            chapters.push(Chapter::new(new_id(), title, vec![]));
         }
         if let Some(chapter) = chapters.last_mut() {
             chapter.blocks.push(block);
         }
     }
-    Ok(chapters)
+    // A part without text of its own is only a heading over its chapters.
+    let mut out: Vec<Chapter> = vec![];
+    let mut part: Option<String> = None;
+    let total = chapters.len();
+    for (i, mut chapter) in chapters.into_iter().enumerate() {
+        if chapter.part.is_none() {
+            chapter.part = part.take();
+        } else {
+            part = None;
+        }
+        let bare = chapter.blocks.iter().all(|b| {
+            own_text(b).trim().chars().count() < 12
+                && b.child_groups().is_empty()
+                && !matches!(
+                    b.kind,
+                    BlockKind::Figure { .. } | BlockKind::Table { .. } | BlockKind::Equation { .. }
+                )
+        });
+        if chapter.part.as_deref() == Some(chapter.title.as_str()) && bare && i + 1 < total {
+            part = chapter.part;
+            continue;
+        }
+        out.push(chapter);
+    }
+    Ok(out)
 }
 
 /// Also says whether the file names its own title.
@@ -938,16 +1669,12 @@ fn split_chapters(blocks: Vec<Block>, title: &str) -> Vec<Chapter> {
         if let BlockKind::Heading { level, .. } = block.kind
             && Some(usize::from(level)) == split
         {
-            chapters.push(Chapter {
-                title: own_text(&block),
-                id: block.id,
-                blocks: vec![],
-                provenance: block.provenance,
-            });
+            let title = own_text(&block);
+            chapters.push(Chapter::new(block.id, title, block.provenance));
             continue;
         }
         if chapters.is_empty() {
-            chapters.push(Chapter { id: new_id(), title: title.into(), blocks: vec![], provenance: vec![] });
+            chapters.push(Chapter::new(new_id(), title, vec![]));
         }
         if let Some(chapter) = chapters.last_mut() {
             chapter.blocks.push(block);

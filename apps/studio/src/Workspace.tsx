@@ -4,6 +4,7 @@ import { Design } from "./Design.tsx";
 import { type History, problem, record, redo, startHistory, undo } from "./edit.ts";
 import { Editor } from "./Editor.tsx";
 import { ExportPanel } from "./ExportPanel.tsx";
+import { Read } from "./Read.tsx";
 import type { Book, Theme } from "./types.ts";
 
 type Status = { kind: "saved" | "dirty" | "saving" } | { kind: "blocked" | "failed" | "conflict"; message: string };
@@ -177,6 +178,7 @@ export function Workspace({ id, tab }: { id: string; tab: string }) {
     );
 
   const tabs = [
+    ["read", "Read"],
     ["edit", "Edit"],
     ["design", "Design"],
     ["export", "Export"],
@@ -239,7 +241,9 @@ export function Workspace({ id, tab }: { id: string; tab: string }) {
           )}
         </div>
       )}
-      {tab === "design" ? (
+      {tab === "read" ? (
+        <Read id={id} theme={theme} save={save} />
+      ) : tab === "design" ? (
         <Design id={id} theme={theme} onChange={changeTheme} save={save} />
       ) : tab === "export" ? (
         <ExportPanel id={id} theme={theme} save={save} />

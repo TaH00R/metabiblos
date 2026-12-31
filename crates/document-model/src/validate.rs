@@ -109,6 +109,9 @@ pub fn validate(book: &Book) -> Vec<ModelIssue> {
         if chapter.title.trim().is_empty() {
             v.issue(&at, "chapter title is required");
         }
+        if chapter.part.as_deref().is_some_and(|p| p.trim().is_empty()) {
+            v.issue(&at, "part title may not be blank");
+        }
         v.provenance(&at, &chapter.provenance);
         v.block_list(&at, &chapter.blocks, 0);
     }
@@ -197,6 +200,14 @@ impl<'a> Validator<'a> {
                 }
                 if alt.is_empty() && !decorative {
                     self.issue(at, "alt text is required unless the figure is decorative");
+                }
+            }
+            BlockKind::Equation { asset_id: Some(asset), alt, .. } => {
+                if !self.assets.contains(asset.as_str()) {
+                    self.issue(at, format!("equation references unknown asset {asset:?}"));
+                }
+                if alt.as_deref().unwrap_or_default().trim().is_empty() {
+                    self.issue(at, "an equation picture needs a text version");
                 }
             }
             BlockKind::Table { rows, .. } => {
@@ -305,7 +316,13 @@ mod tests {
             id: new_id(),
             metadata: Metadata { title: "T".into(), language: "en".into(), ..Default::default() },
             sources: vec![],
-            chapters: vec![Chapter { id: "c1".into(), title: "One".into(), blocks, provenance: vec![] }],
+            chapters: vec![Chapter {
+                id: "c1".into(),
+                title: "One".into(),
+                part: None,
+                blocks,
+                provenance: vec![],
+            }],
             assets: vec![],
             diagnostics: vec![],
         }

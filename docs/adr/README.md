@@ -15,14 +15,14 @@ Rules that follow from this:
 - Encrypted files are refused, even if they open without a password. A leftover reference to a missing encryption record does not count as encryption.
 
 **Cost:** the program grows by about 5.5 MB, mostly built-in fonts and character maps.
-**Revisit** for Brotli-compressed files, which `hayro` cannot read yet, and for images, which it can decode but we do not import.
+**Revisit** for Brotli-compressed files, which `hayro` cannot read yet, .
 
 ## 3. Imported markup is converted by whitelist, never sanitized and passed on
 HTML becomes MDM blocks and nothing else, so there is no raw markup in the model to clean later. The renderer escapes all text. Exports carry a content security policy: a single file allows only the built-in script, by hash, and a site allows only its own files. Previews run in a sandboxed frame with its own origin.
 **Cost:** publisher styling and SVG are lost.
 
 ## 4. Parsing runs in a subprocess
-The program starts itself as a worker with limits on memory (512 MiB), CPU and wall time (60 s), and file size, and drops network access where the kernel allows it. Limits are enforced on Linux only. Elsewhere the timeout and process isolation still apply.
+The program starts itself as a worker with limits on memory (1 GiB), CPU and wall time (60 s), and file size, and drops network access where the kernel allows it. Limits are enforced on Linux only. Elsewhere the timeout and process isolation still apply.
 **Revisit** before any hosted use, which needs container isolation.
 
 ## 5. One ProseMirror instance per text block
@@ -41,5 +41,10 @@ Every value is a checked color, a number in range, or a named choice, so a theme
 The reader scans normalized text and ranks by word starts and phrases. On a 100,000-word book it takes about 3 ms, so an inverted index would only add size.
 **Revisit** for libraries of many books.
 
-## 9. License: open
+## 9. What PDF text cannot carry is cut from the page
+Diagrams, photos and display formulas are drawn with `hayro` and stored as pictures; the letters inside become the description or text version, so they stay searchable. Rebuilding formulas as TeX was rejected: PDF holds only positioned glyphs, and a wrong formula that looks right is worse than a picture. Tables become real tables only when their rows and columns are unambiguous.
+**Cost:** formula pictures cannot be edited or reflowed, and a formula-heavy book gains thousands of small files.
+**Revisit** if a formula recognizer can report when it is unsure.
+
+## 10. License: open
 Nothing has been chosen. Dependencies are limited to licenses compatible with the proposed AGPL-3.0-or-later (see `deny.toml`).

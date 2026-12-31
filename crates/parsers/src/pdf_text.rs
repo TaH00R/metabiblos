@@ -8,11 +8,11 @@ use std::{
 
 use hayro_interpret::{
     BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps, InterpreterCache,
-    InterpreterSettings, SoftMask, TransformExt,
+    InterpreterSettings, Paint, SoftMask, TransformExt,
     font::{Glyph as PdfGlyph, GlyphRun, OutlineGlyph},
     hayro_cmap::{BfString, WritingMode},
     interpret_page,
-    kurbo::{Affine, BezPath, Rect},
+    kurbo::{Affine, BezPath, PathEl, Rect, Shape},
 };
 use hayro_syntax::{
     Pdf,
@@ -20,8 +20,11 @@ use hayro_syntax::{
 };
 use unicode_normalization::UnicodeNormalization;
 
+use crate::pdf_symbols::{Font, Fonts};
+
 /// One page may not use up the time limit of the whole book.
 const PAGE_TIME: Duration = Duration::from_secs(8);
+pub(crate) const BULLETS: [char; 6] = ['•', '◦', '▪', '‣', '●', '■'];
 const PAGE_GLYPHS: usize = 400_000;
 
 #[derive(Debug, Clone, Copy)]
@@ -30,6 +33,29 @@ pub(crate) struct Glyph {
     pub start: usize,
     /// Advance width in thousandths of the font size.
     pub width: i32,
+    /// Left edge.
+    pub x: f64,
+    pub style: Style,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Style {
+    pub bold: bool,
+    pub italic: bool,
+    pub math: bool,
+    pub mono: bool,
+    /// 1 when raised, -1 when lowered.
+    pub script: i8,
+}
+
+/// Something drawn that is not text, in page coordinates with the origin at the top left.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Mark {
+    /// Left, top, right, bottom.
+    pub area: [f64; 4],
+    pub image: bool,
+    /// Made only of horizontal and vertical edges.
+    pub square: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -50,6 +76,15 @@ pub(crate) struct Line {
     pub bold: bool,
     /// Joined from pieces that stand apart, such as table cells.
     pub gapped: bool,
+    /// Extent, counting tall symbols.
+    pub top: f64,
+    pub bottom: f64,
+    /// Numbered line of an algorithm set in ordinary type.
+    pub listing: bool,
+    /// Stands in for a picture, formula or table: an index into the book's regions.
+    pub region: Option<usize>,
+    /// Begins a note at the foot of the page, with this marker.
+    pub note: Option<String>,
 }
 
 pub(crate) struct Page {
@@ -64,6 +99,10 @@ pub(crate) struct Page {
     pub unreadable: bool,
     /// Some letters were worked out from character codes because the font does not name them.
     pub guessed: bool,
+    /// Pictures and drawings.
+    pub marks: Vec<Mark>,
+    /// Carries text that is not painted, as scans with recognized text do.
+    pub hidden_text: bool,
 }
 
 struct Char {
@@ -74,7 +113,9 @@ struct Char {
     size: f64,
     width: i32,
     turn: u8,
-    bold: bool,
+    style: Style,
+    top: f64,
+    bottom: f64,
     /// Character code of a glyph the font does not name.
     code: Option<u32>,
 }
@@ -82,7 +123,7 @@ struct Char {
 /// Panic payload that stops the interpreter from inside a drawing callback.
 struct Stop;
 
-struct Collector {
+struct Collector<'f> {
     base: Affine,
     width: f64,
     height: f64,
@@ -90,16 +131,23 @@ struct Collector {
     seen: HashMap<(String, i64, i64), (f64, f64)>,
     has_images: bool,
     deadline: Instant,
+    fonts: &'f Fonts,
+    marks: Vec<Mark>,
+    clips: Vec<Rect>,
+    hidden_text: bool,
 }
 
-impl Collector {
+/// Enough for any drawing; beyond this only the extent matters.
+const PAGE_MARKS: usize = 60_000;
+
+impl Collector<'_> {
     fn tick(&self) {
         if self.chars.len() > PAGE_GLYPHS || Instant::now() > self.deadline {
             resume_unwind(Box::new(Stop));
         }
     }
 
-    fn add(&mut self, glyph: &PdfGlyph<'_>, transform: Affine, vertical: bool, bold: bool) {
+    fn add(&mut self, glyph: &PdfGlyph<'_>, transform: Affine, vertical: bool, font: &Font) {
         let [a, b, c, d, x, y] = transform.as_coeffs();
         let size = c.hypot(d) * 1000.0;
         let mut across = a.hypot(b) * 1000.0;
@@ -120,10 +168,11 @@ impl Collector {
         if x < -size || y < -size || x > self.width + size || y > self.height + size {
             return;
         }
-        let raw = match glyph.as_unicode() {
-            Some(BfString::Char(c)) => c.to_string(),
-            Some(BfString::String(s)) => s,
-            None => "\u{fffd}".into(),
+        let raw = match (font.symbol(glyph.char_code()), glyph.as_unicode()) {
+            (Some(s), _) => s.to_owned(),
+            (None, Some(BfString::Char(c))) => c.to_string(),
+            (None, Some(BfString::String(s))) => s,
+            (None, None) => "\u{fffd}".into(),
         };
         let code = (raw == "\u{fffd}").then(|| glyph.char_code());
         let mut text = String::new();
@@ -173,6 +222,29 @@ impl Collector {
             }
             self.seen.insert((text.clone(), at.0, at.1), (x, y));
         }
+        let (mut top, mut bottom) = (y - size * 0.8, y + size * 0.25);
+        // Sums, roots and tall brackets reach far beyond the letters around them.
+        if font.math
+            && turn == 0
+            && let PdfGlyph::Outline(g) = glyph
+        {
+            let shape = transform.transform_rect_bbox(g.outline().bounding_box());
+            if shape.is_finite() && shape.height() < size * 12.0 && shape.height() > 0.0 {
+                (top, bottom) = (top.min(shape.y0), bottom.max(shape.y1));
+                if shape.height() > size * 1.3 {
+                    (top, bottom) = (shape.y0, shape.y1);
+                }
+            }
+        }
+        let letters = text.chars().all(|c| c.is_ascii_alphabetic());
+        let style = Style {
+            bold: font.bold,
+            // Digits and signs in a math italic font are upright.
+            italic: font.italic && (!font.math || letters),
+            math: font.math,
+            mono: font.mono,
+            script: 0,
+        };
         self.chars.push(Char {
             text,
             x0: x,
@@ -181,9 +253,24 @@ impl Collector {
             size,
             width: advance.round() as i32,
             turn,
-            bold,
+            style,
+            top,
+            bottom,
             code,
         });
+    }
+
+    fn mark(&mut self, shape: Rect, image: bool, square: bool) {
+        let mut r = shape;
+        for clip in &self.clips {
+            r = r.intersect(*clip);
+        }
+        r = r.intersect(Rect::new(0.0, 0.0, self.width, self.height));
+        // `intersect` returns an empty rectangle for shapes that are clipped away.
+        let visible = r.is_finite() && r.width() + r.height() > 0.5 && shape.overlaps(r.inflate(0.1, 0.1));
+        if visible && self.marks.len() < PAGE_MARKS {
+            self.marks.push(Mark { area: [r.x0, r.y0, r.x1, r.y1], image, square });
+        }
     }
 }
 
@@ -194,32 +281,77 @@ fn is_bold(glyph: &OutlineGlyph) -> bool {
         || ["bold", "black", "heavy", "demi", "cmbx", "-bd"].iter().any(|n| name.contains(n))
 }
 
-impl<'a> Device<'a> for Collector {
-    fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {
+impl<'a> Device<'a> for Collector<'_> {
+    fn draw_path(&mut self, path: &BezPath, props: DrawProps<'a>, mode: &DrawMode) {
         self.tick();
+        // White paint only covers things up.
+        let white =
+            |p: &Paint<'a>| matches!(p, Paint::Color(c) if c.to_rgba().to_rgba8().iter().all(|v| *v >= 250));
+        let clear = |p: &Paint<'a>| matches!(p, Paint::Color(c) if c.to_rgba().to_rgba8()[3] == 0);
+        if matches!(mode, DrawMode::Invisible) || white(&props.paint) || clear(&props.paint) {
+            return;
+        }
+        let mut from = None;
+        let square = path.elements().iter().all(|e| {
+            let (level, to) = match e {
+                PathEl::MoveTo(p) => (true, Some(*p)),
+                PathEl::LineTo(p) => {
+                    let level = from.is_none_or(|f: hayro_interpret::kurbo::Point| {
+                        (f.x - p.x).abs() < 0.01 || (f.y - p.y).abs() < 0.01
+                    });
+                    (level, Some(*p))
+                }
+                PathEl::ClosePath => (true, None),
+                _ => (false, None),
+            };
+            from = to.or(from);
+            level
+        });
+        self.mark(props.transform.transform_rect_bbox(path.bounding_box()), false, square);
     }
-    fn push_clip_path(&mut self, _: &ClipPath) {}
+    fn push_clip_path(&mut self, clip: &ClipPath) {
+        let shape = clip.path.bounding_box();
+        self.clips.push(if shape.is_finite() { shape } else { Rect::new(0.0, 0.0, self.width, self.height) });
+    }
     fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode, _: bool, _: bool) {}
-    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, _: &DrawMode) {
+    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, mode: &DrawMode) {
         self.tick();
+        self.hidden_text |= matches!(mode, DrawMode::Invisible);
         let vertical = matches!(run.writing_mode(), WritingMode::Vertical);
         // A run is set in one font, so its first glyph speaks for all.
-        let bold = matches!(run.glyphs().first().map(|g| &**g), Some(PdfGlyph::Outline(g)) if is_bold(g));
+        let mut font = Font::default();
+        if let Some(PdfGlyph::Outline(g)) = run.glyphs().first().map(|g| &**g) {
+            if let Some(known) = self.fonts.get(g.identifier().font_key()) {
+                font = known.clone();
+            } else if let Some(name) = g.font_data().and_then(|f| f.postscript_name) {
+                font = Font::named(&name);
+            }
+            font.bold |= is_bold(g);
+        }
         for glyph in run.glyphs() {
-            self.add(glyph, props.transform * glyph.transform(), vertical, bold);
+            self.add(glyph, props.transform * glyph.transform(), vertical, &font);
         }
     }
-    fn draw_image(&mut self, _: Image<'a, '_>, props: ImageDrawProps<'a>) {
+    fn draw_image(&mut self, image: Image<'a, '_>, props: ImageDrawProps<'a>) {
         self.tick();
         // Rules and bullets are often tiny images; they are not pictures.
         let area = props.transform.determinant().abs();
         self.has_images |= area > self.width * self.height * 0.01 || area <= 1.0;
+        let unit = Rect::new(0.0, 0.0, 1.0, 1.0);
+        let shape = props.transform.transform_rect_bbox(if area <= 1.0 {
+            Rect::new(0.0, 0.0, f64::from(image.width()), f64::from(image.height()))
+        } else {
+            unit
+        });
+        self.mark(shape, true, true);
     }
-    fn pop_clip(&mut self) {}
+    fn pop_clip(&mut self) {
+        self.clips.pop();
+    }
     fn pop_transparency_group(&mut self) {}
 }
 
-pub(crate) fn read_page(pdf: &Pdf, index: usize) -> (Page, Vec<Line>) {
+pub(crate) fn read_page(pdf: &Pdf, index: usize, fonts: &mut Fonts) -> (Page, Vec<Line>) {
     let number = index as u32 + 1;
     let mut out = Page {
         number,
@@ -230,8 +362,11 @@ pub(crate) fn read_page(pdf: &Pdf, index: usize) -> (Page, Vec<Line>) {
         failed: true,
         unreadable: false,
         guessed: false,
+        marks: vec![],
+        hidden_text: false,
     };
     let page = &pdf.pages()[index];
+    fonts.learn(page);
     let (width, height) = page.render_dimensions();
     let mut collector = Collector {
         base: page.initial_transform(true).to_kurbo(),
@@ -241,6 +376,10 @@ pub(crate) fn read_page(pdf: &Pdf, index: usize) -> (Page, Vec<Line>) {
         seen: HashMap::new(),
         has_images: false,
         deadline: Instant::now() + PAGE_TIME,
+        fonts,
+        marks: vec![],
+        clips: vec![],
+        hidden_text: false,
     };
     let result = catch_unwind(AssertUnwindSafe(|| {
         let cache = InterpreterCache::new();
@@ -253,6 +392,8 @@ pub(crate) fn read_page(pdf: &Pdf, index: usize) -> (Page, Vec<Line>) {
     out.height = collector.height;
     out.has_images = collector.has_images;
     out.failed = result.is_err();
+    out.marks = std::mem::take(&mut collector.marks);
+    out.hidden_text = collector.hidden_text;
     out.guessed = name_unknown(&mut collector.chars);
     let visible = collector.chars.iter().filter(|c| !c.text.trim().is_empty()).count();
     let unknown = collector.chars.iter().filter(|c| c.code.is_some()).count();
@@ -261,6 +402,7 @@ pub(crate) fn read_page(pdf: &Pdf, index: usize) -> (Page, Vec<Line>) {
         return (out, vec![]);
     }
     let mut lines = assemble(collector.chars, number);
+    lines.iter_mut().for_each(|l| draw_underscores(l, &out.marks));
     // The most common direction is the page's own; anything else is a side note.
     let mut weight = [0usize; 4];
     lines.iter().for_each(|l| weight[usize::from(l.turn)] += l.text.len());
@@ -360,6 +502,32 @@ fn assemble(chars: Vec<Char>, page: u32) -> Vec<Line> {
     runs.into_iter().map(|run| line(run, page)).collect()
 }
 
+/// Some publishers draw the underscores in program names as short rules.
+fn draw_underscores(line: &mut Line, marks: &[Mark]) {
+    if line.turn != 0 || !line.glyphs.iter().any(|g| g.style.mono) {
+        return;
+    }
+    let dashes: Vec<[f64; 4]> = marks
+        .iter()
+        .filter(|m| m.square && m.area[3] - m.area[1] < line.size * 0.15)
+        .map(|m| m.area)
+        .filter(|a| (line.size * 0.25..line.size * 0.8).contains(&(a[2] - a[0])))
+        .filter(|a| a[3] > line.y - line.size * 0.05 && a[1] < line.y + line.size * 0.25)
+        .collect();
+    for i in 0..line.glyphs.len().saturating_sub(1) {
+        let (left, right) = (line.glyphs[i], line.glyphs[i + 1]);
+        let end = left.x + f64::from(left.width) / 1000.0 * line.size;
+        // The gap is a typed space or the one added between distant glyphs.
+        let typed = line.text[left.start..].starts_with(' ');
+        let (from, at) = if typed { (left.x, left.start) } else { (end, right.start.wrapping_sub(1)) };
+        let blank = line.text.as_bytes().get(at) == Some(&b' ');
+        let fits = |a: &[f64; 4]| (from - 1.0..right.x + 1.0).contains(&((a[0] + a[2]) / 2.0));
+        if blank && right.style.mono && dashes.iter().any(fits) {
+            line.text.replace_range(at..=at, "_");
+        }
+    }
+}
+
 fn line(mut run: Vec<Char>, page: u32) -> Line {
     let strong = |c: &Char| c.text.chars().any(is_rtl);
     let rtl = run.iter().filter(|c| strong(c)).count() * 2
@@ -387,6 +555,23 @@ fn line(mut run: Vec<Char>, page: u32) -> Line {
             }
         }
     }
+    if !rtl {
+        // Some programs put a space on top of joined letters such as "fi".
+        let buried: Vec<bool> = (0..run.len())
+            .map(|i| {
+                let (Some(before), Some(after)) = (i.checked_sub(1).map(|j| &run[j]), run.get(i + 1)) else {
+                    return false;
+                };
+                let c = &run[i];
+                c.text.trim().is_empty()
+                    && !before.text.trim().is_empty()
+                    && c.x0 < before.x1 - c.size * 0.15
+                    && (after.x0 - before.x1).abs() < c.size * 0.11
+            })
+            .collect();
+        let mut at = buried.iter();
+        run.retain(|_| at.next() != Some(&true));
+    }
     let mut out = Line {
         text: String::new(),
         glyphs: Vec::with_capacity(run.len()),
@@ -397,8 +582,13 @@ fn line(mut run: Vec<Char>, page: u32) -> Line {
         y: run[0].y,
         size: 0.0,
         code: false,
-        bold: run.iter().all(|c| c.bold || !c.text.chars().any(char::is_alphabetic)),
+        bold: run.iter().all(|c| c.style.bold || !c.text.chars().any(char::is_alphabetic)),
         gapped: false,
+        top: f64::INFINITY,
+        bottom: 0.0,
+        listing: false,
+        region: None,
+        note: None,
     };
     let mut previous: Option<&Char> = None;
     for c in &run {
@@ -408,17 +598,37 @@ fn line(mut run: Vec<Char>, page: u32) -> Line {
                 out.text.push(' ');
             }
         }
-        out.glyphs.push(Glyph { start: out.text.len(), width: c.width });
+        out.glyphs.push(Glyph { start: out.text.len(), width: c.width, x: c.x0, style: c.style });
+        out.top = out.top.min(c.top);
+        out.bottom = out.bottom.max(c.bottom);
         out.text.push_str(&c.text);
         out.x0 = out.x0.min(c.x0);
         if !c.text.trim().is_empty() {
             out.x1 = out.x1.max(c.x1);
         }
         // Raised and lowered marks are smaller; the line's own size and baseline are the largest's.
-        if c.size > out.size * 1.05 {
+        // A bullet from another font says nothing about its line.
+        let bullet = previous.is_some_and(|p| p.text.starts_with(BULLETS))
+            && out.text.trim_start().chars().filter(|c| !c.is_whitespace()).count() == 2;
+        if c.size > out.size * 1.05 || (bullet && !c.text.trim().is_empty()) {
             (out.size, out.y) = (c.size, c.y);
         }
-        previous = Some(c);
+        if !(c.text.trim().is_empty() && previous.is_some_and(|p| p.text.starts_with(BULLETS))) {
+            previous = Some(c);
+        }
+    }
+    for (glyph, c) in out.glyphs.iter_mut().zip(&run) {
+        // Small capitals share the baseline; exponents and indexes do not.
+        if c.size < out.size * 0.86 {
+            let rise = (out.y - c.y) / out.size;
+            glyph.style.script = if rise > 0.12 {
+                1
+            } else if rise < -0.05 {
+                -1
+            } else {
+                0
+            };
+        }
     }
     out
 }

@@ -337,7 +337,7 @@ pub(crate) fn parse(im: &mut Importer, bytes: &[u8]) -> Result<(Metadata, Vec<Ch
             anchors.entry(format!("{}#{anchor}", item.path)).or_insert_with(|| id.clone());
         }
         anchors.insert(item.path.clone(), id.clone());
-        chapters.push(Chapter { id, title, blocks, provenance: vec![provenance] });
+        chapters.push(Chapter { id, title, part: None, blocks, provenance: vec![provenance] });
     }
     renumber_notes(&mut chapters, &footnotes);
 

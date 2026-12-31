@@ -2,11 +2,12 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as edit from "./edit.ts";
 import { fromNode, isSafeHref, toNode } from "./inline.ts";
+import { readSaved, remember } from "./Read.tsx";
 import type { Block, Book, Inline } from "./types.ts";
 
 const load = (name: string) =>
   JSON.parse(readFileSync(`../../fixtures/golden/${name}.json`, "utf8")) as Book;
-const NAMES = ["sample.md", "sample.epub", "sample.pdf", "sample.txt"];
+const NAMES = ["sample.md", "sample.epub", "sample.pdf", "sample.txt", "academic.pdf"];
 
 const all = (book: Book) => {
   const out: Block[] = [];
@@ -50,6 +51,17 @@ describe("inline conversion", () => {
   });
 });
 
+describe("reading position", () => {
+  it("accepts only what the book page sends", () => {
+    expect(remember({}, "size", 2)).toEqual({ size: 2 });
+    expect(remember({ size: 2 }, "place:abc", "id-1")).toEqual({ size: 2, place: "id-1" });
+    const same = { mode: "scroll" };
+    for (const [name, value] of [["size", "9"], ["mode", "x"], ["place:a", "<b>"], ["other", 1], [null, null]]) expect(remember(same, name, value)).toBe(same);
+    expect(readSaved("not json")).toEqual({});
+    expect(readSaved(null)).toEqual({});
+  });
+});
+
 describe("editing", () => {
   const book = load("sample.epub");
   const find = (type: Block["type"], b = book) => all(b).find((x) => x.type === type) as Block;
@@ -61,6 +73,33 @@ describe("editing", () => {
     expect(block).toMatchObject({ type: "heading", origin: "edited", provenance: old.provenance });
     expect(all(book)).toContain(old);
     expect(next.chapters[1]).toBe(book.chapters[1]);
+  });
+
+  it("starts a chapter at a heading and joins it back", () => {
+    const pdf = load("academic.pdf");
+    const chapter = pdf.chapters.find((c) => c.blocks.some((b, i) => i > 0 && b.type === "heading"));
+    const heading = chapter?.blocks.find((b, i) => i > 0 && b.type === "heading");
+    if (!chapter || heading?.type !== "heading") throw new Error("fixture has no section");
+    const split = edit.splitChapter(pdf, chapter.id, heading.id, "new");
+    expect(split.chapters).toHaveLength(pdf.chapters.length + 1);
+    const at = split.chapters.findIndex((c) => c.id === heading.id);
+    expect(split.chapters[at]?.title).toBe(edit.plainText(heading.inlines));
+    // Every note is in the chapter that mentions it, and nothing is lost.
+    for (const c of split.chapters)
+      for (const b of c.blocks) if (b.type === "footnote") expect(JSON.stringify(c.blocks)).toContain(`"target":"${b.id}"`);
+    expect(all(split)).toHaveLength(all(pdf).length - 1);
+    const joined = edit.mergeChapter(split, heading.id);
+    expect(joined.chapters).toHaveLength(pdf.chapters.length);
+    expect(new Set(all(joined).map((b) => b.id))).toEqual(new Set(all(pdf).map((b) => b.id)));
+    expect(edit.splitChapter(pdf, chapter.id, chapter.blocks[0]?.id ?? "", "new")).toBe(pdf);
+  });
+
+  it("keeps parts in place when chapters move or go", () => {
+    const [a, b] = book.chapters.map((c) => c.id) as [string, string];
+    const parted = edit.setPart(book, a, "Part I");
+    expect(edit.moveChapter(parted, 0, 1).chapters.map((c) => [c.id, c.part])).toEqual([[b, "Part I"], [a, undefined]]);
+    expect(edit.deleteChapter(parted, a).chapters.map((c) => c.part)).toEqual(["Part I"]);
+    expect("part" in (edit.setPart(parted, a, "  ").chapters[0] ?? {})).toBe(false);
   });
 
   it("repairs references when their target is deleted", () => {

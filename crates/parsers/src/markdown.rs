@@ -164,12 +164,8 @@ fn split_chapters(blocks: Vec<Block>, metadata: &mut Metadata, fallback: &str) -
     let mut chapters: Vec<Chapter> = vec![];
     for block in blocks {
         if level_of(&block) == Some(split) && !own_text(&block).trim().is_empty() {
-            chapters.push(Chapter {
-                title: own_text(&block),
-                id: block.id,
-                blocks: vec![],
-                provenance: block.provenance,
-            });
+            let title = own_text(&block);
+            chapters.push(Chapter::new(block.id, title, block.provenance));
             continue;
         }
         if chapters.is_empty() {
@@ -177,7 +173,7 @@ fn split_chapters(blocks: Vec<Block>, metadata: &mut Metadata, fallback: &str) -
                 Some((title, heading)) => (title, heading.id, heading.provenance),
                 None => (metadata.title.clone(), new_id(), vec![]),
             };
-            chapters.push(Chapter { id, title, blocks: vec![], provenance });
+            chapters.push(Chapter::new(id, title, provenance));
         }
         if let Some(chapter) = chapters.last_mut() {
             chapter.blocks.push(block);
@@ -347,9 +343,12 @@ impl Builder<'_, '_> {
                 return;
             }
             let kind = match inlines.as_mut_slice() {
-                [Inline::Math { latex }] if latex.starts_with(RAW) => {
-                    BlockKind::Equation { latex: latex[RAW.len()..].trim().to_owned(), display: true }
-                }
+                [Inline::Math { latex }] if latex.starts_with(RAW) => BlockKind::Equation {
+                    latex: latex[RAW.len()..].trim().to_owned(),
+                    display: true,
+                    asset_id: None,
+                    alt: None,
+                },
                 _ => {
                     inlines.iter_mut().for_each(strip_display);
                     BlockKind::Paragraph { inlines }

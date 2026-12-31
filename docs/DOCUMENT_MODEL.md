@@ -7,6 +7,8 @@ Decisions made during implementation:
 - Internal links are `#<chapter or block ID>`. External links are limited to http, https, mailto and tel.
 - Every block has an `origin`: `imported`, `edited` or `authored`.
 - `pageFallback` records a page number and reason only. It does not hold a page image yet.
+- An equation may have an `assetId`: a picture of it as printed, used when a PDF gives no reliable source. It then needs `alt`, a text version for screen readers and search, and `latex` may be empty.
+- A chapter may have `part`, the title of the part of the book that begins with it. Parts are not nested. Splitting a chapter at a heading turns the heading into the chapter and keeps its ID, and joining turns the title back into a heading with that ID, so links survive both.
 - Nesting is limited to 22 block levels and 10 inline levels, which keeps every document inside the JSON parser's recursion limit.
 - Splitting a paragraph keeps the ID on the first half and gives the second half a new ID with the same provenance. There is no separate remap record yet.
 - Annotations, overlays and schema migrations below are still planned.

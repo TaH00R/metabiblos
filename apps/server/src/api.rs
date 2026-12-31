@@ -16,7 +16,7 @@ use serde_json::json;
 use tokio::io::AsyncWriteExt;
 
 use crate::{
-    Shared,
+    Preview, Shared,
     error::{ApiError, ApiResult},
     guard::guard,
     jobs::{ExportRequest, start_export, start_import},
@@ -47,6 +47,7 @@ pub(crate) fn router(app: Shared) -> Router {
         .route("/api/v1/projects/{id}/preview", post(create_preview))
         .route("/api/v1/projects/{id}/exports", post(create_export))
         .route("/api/v1/previews/{id}", get(preview))
+        .route("/preview-files/{id}/{file}", get(preview_asset))
         .route("/api/v1/exports/{id}/download", get(download))
         .route("/api/v1/themes", get(|| async { Json(json!({"themes": themes()})) }))
         .fallback(|| async { ApiError::not_found() })
@@ -305,10 +306,12 @@ async fn create_preview(State(app): State<Shared>, Path(id): Path<String>, bytes
         let current = project.current()?;
         let book = project.document(&current)?;
         let theme = options.theme.as_ref().unwrap_or(&current.theme);
-        let html = preview_html(&book, theme, &|a| project.read_asset(a))?;
         let key = new_id();
+        let html = preview_html(&book, theme, &|a| {
+            format!("/preview-files/{key}/{}", a.path.trim_start_matches("assets/"))
+        })?;
         let mut previews = lock(&app.previews);
-        previews.push_back((key.clone(), html));
+        previews.push_back(Preview { id: key.clone(), project: id.clone(), html, assets: book.assets });
         while previews.len() > KEEP_PREVIEWS {
             previews.pop_front();
         }
@@ -321,17 +324,38 @@ async fn create_preview(State(app): State<Shared>, Path(id): Path<String>, bytes
 /// The sandbox gives the page an origin of its own, so it cannot reach the Studio or the API even
 /// if the renderer had a flaw. The document's own policy still limits scripts by hash.
 async fn preview(State(app): State<Shared>, Path(id): Path<String>) -> ApiResult {
-    let html = lock(&app.previews).iter().find(|p| p.0 == id).map(|p| p.1.clone());
+    let html = lock(&app.previews).iter().find(|p| p.id == id).map(|p| p.html.clone());
     let html = html.ok_or_else(ApiError::not_found)?;
     let headers = [
         (header::CONTENT_TYPE, "text/html; charset=utf-8"),
         (
             header::CONTENT_SECURITY_POLICY,
-            "sandbox allow-scripts; default-src 'none'; img-src data:; style-src 'unsafe-inline'; \
+            "sandbox allow-scripts; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; \
              script-src 'unsafe-inline'; frame-ancestors 'self'",
         ),
     ];
     Ok((headers, html).into_response())
+}
+
+/// Pictures for an open preview. The sandboxed page cannot send the session cookie, so the preview's
+/// unguessable ID stands in for it and gives access to this book's pictures only.
+async fn preview_asset(State(app): State<Shared>, Path((id, file)): Path<(String, String)>) -> ApiResult {
+    let found = lock(&app.previews).iter().find(|p| p.id == id).and_then(|p| {
+        let asset = p.assets.iter().find(|a| a.path.strip_prefix("assets/") == Some(file.as_str()))?;
+        Some((p.project.clone(), asset.clone()))
+    });
+    let (project, asset) = found.ok_or_else(ApiError::not_found)?;
+    let mime = asset.mime.clone();
+    let bytes =
+        blocking(move || app.library.project(&project)?.read_asset(&asset).map_err(ApiError::internal))
+            .await?;
+    let headers = [
+        (header::CONTENT_TYPE, mime),
+        (header::CACHE_CONTROL, "private, max-age=3600".into()),
+        (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox".into()),
+        (header::HeaderName::from_static("cross-origin-resource-policy"), "cross-origin".into()),
+    ];
+    Ok((headers, bytes).into_response())
 }
 
 #[derive(Deserialize)]

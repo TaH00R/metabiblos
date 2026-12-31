@@ -188,6 +188,9 @@ export function Library() {
                     {p.warnings > 0 && ` · ${p.warnings} ${p.warnings === 1 ? "warning" : "warnings"} from import`}
                   </span>
                 </a>
+                <a className="read-link" href={`#/book/${p.id}/read`} aria-label={`Read ${p.title}`}>
+                  Read
+                </a>
                 <button type="button" aria-label={`Delete ${p.title}`} onClick={() => setDoomed(p)}>
                   Delete
                 </button>

@@ -28,11 +28,11 @@ pub(crate) fn parse(im: &mut Importer, bytes: &[u8]) -> Result<(Metadata, Vec<Ch
         let provenance =
             vec![Provenance { byte_range: Some([span.start as u64, span.end as u64]), ..im.native() }];
         if is_chapter_line(&value) {
-            chapters.push(Chapter { id: new_id(), title: value, blocks: vec![], provenance });
+            chapters.push(Chapter::new(new_id(), value, provenance));
             continue;
         }
         if chapters.is_empty() {
-            chapters.push(Chapter { id: new_id(), title: title.clone(), blocks: vec![], provenance: vec![] });
+            chapters.push(Chapter::new(new_id(), title.clone(), vec![]));
         }
         if let Some(chapter) = chapters.last_mut() {
             let inlines = vec![Inline::text(value)];

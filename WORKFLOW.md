@@ -7,26 +7,17 @@ Updated 2026-12-31. Unreleased, version 0.1.0. Start here to see what works, wha
 | Area | State |
 |---|---|
 | Import | Markdown, plain text, EPUB and PDF with text, in a sandboxed process |
-| PDF | Damaged files, columns, code, bookmarks as chapters, right-to-left and vertical text |
-| Studio | Library, block editor with undo and autosave, theme editor with live preview |
+| PDF | Damaged files, columns, code, bookmarks as parts and chapters, right-to-left and vertical text |
+| Academic books | Figures, display formulas, tables, footnotes, lists, text styles, and links to figures and equations |
+| Studio | Library, Read tab, block editor with undo and autosave, splitting and joining chapters, ten editable themes with live preview |
 | Export | Single HTML file, or ZIP site with search and contents; both work offline |
 | Command line | import, validate, inspect, export, convert, themes, serve |
 | Tests | Rust, Studio and browser tests, plus a collection of 1,136 difficult PDFs |
 
-## In progress: academic books
-
-- [ ] Figures: photos and drawn diagrams, with captions
-- [ ] Display equations, kept exactly as printed
-- [ ] Bold, italic, superscript and subscript from PDF
-- [ ] Tables, pseudocode and footnotes from PDF
-- [ ] Links for "Figure 3.1", "Equation 4-3" and similar
-- [ ] Read tab in the Studio, without exporting
-- [ ] Parts, chapters and sections; split and merge chapters
-- [ ] More design options
-
 ## Open, roughly in order
 
 - [ ] **License.** Not chosen, so nobody has permission to reuse the code yet. The owner decides.
+- [ ] Rest of academic PDF: formulas inside sentences, lettered lists, harder tables ([known gaps](docs/STATUS.md))
 - [ ] Text recognition (OCR) for scanned books
 - [ ] HTML and DOCX import
 - [ ] Typeset math from Markdown and EPUB; it is shown as TeX source now

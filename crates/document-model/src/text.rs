@@ -27,7 +27,7 @@ fn push_inlines(inlines: &[Inline], out: &mut String) {
 pub fn own_text(block: &Block) -> String {
     match &block.kind {
         BlockKind::Code { text, .. } => text.clone(),
-        BlockKind::Equation { latex, .. } => latex.clone(),
+        BlockKind::Equation { latex, alt, .. } => alt.as_ref().unwrap_or(latex).clone(),
         BlockKind::Section { title, .. } => title.clone(),
         BlockKind::Figure { alt, caption, .. } => format!("{alt} {}", inline_text(caption)).trim().to_owned(),
         _ => {

@@ -6,6 +6,8 @@ METABIBLOS turns books you have the right to use into structured, editable, resp
 
 ![The Design screen, with theme controls beside a live preview](docs/images/studio-design.png)
 
+![The Read screen, showing a textbook page with a diagram](docs/images/studio-read.png)
+
 > **Status:** early and unreleased. Tested on Linux only. See [where we stand and what is left](WORKFLOW.md).
 
 ## Run it
@@ -17,7 +19,7 @@ cd apps/studio && npm ci && cd ../..
 make dev
 ```
 
-Open the private link it prints. Import a book, edit it, pick a theme, and export.
+Open the private link it prints. Import a book, read it right there, edit it, pick a theme, and export.
 
 ## Use the command line
 
@@ -40,13 +42,13 @@ Exit codes: 0 success, 2 bad arguments, 3 unusable input, 4 processing failure, 
 | Markdown | Supported | CommonMark plus tables, footnotes, strikethrough and math. Only the CLI can read images stored beside the file. |
 | EPUB 2 and 3 | Supported | Text, structure, footnotes, links, tables and PNG, JPEG, GIF or WebP images. The book's own styles, fonts, SVG and media are left out. |
 | Plain text | Partial | Paragraphs, and "Chapter N" style headings. |
-| PDF with text | Experimental | Chapters come from bookmarks when present. Headings, paragraphs, lists, code and columns are inferred from layout. Damaged files are repaired where possible. No images; tables become plain rows; formulas often lose symbols. |
-| Scanned PDF | Not supported | Refused with an explanation. OCR is planned. |
+| PDF with text | Experimental | Built with textbooks in mind. Parts and chapters come from bookmarks when present; headings, paragraphs, lists, footnotes, code and columns are inferred from layout. Photos, diagrams and display formulas are cut from the page exactly as printed. Tables are rebuilt as text, or kept as a picture when that is unsafe. Mentions such as "Figure 3.1" become links. Check the result: layout is guesswork, and some formulas inside sentences come out wrong. |
+| Scanned PDF | Not supported | Refused with an explanation. OCR is planned. Single scanned pages in a book with text are kept as pictures. |
 | Encrypted or DRM-protected files | Refused | Protection is never removed. |
 
-Anything left out is listed as a warning, on the command line and beside the text in the Studio. Formulas are kept as TeX source and shown that way; they are not typeset yet.
+Anything left out is listed as a warning, on the command line and beside the text in the Studio. Formulas from Markdown and EPUB are kept as TeX source and shown that way; they are not typeset yet.
 
-**Output:** a single HTML file, or a ZIP with one page per chapter. Both include contents, search, text settings and six themes: Paper, Midnight, Academic, Terminal, Sepia and Minimal.
+**Output:** a single HTML file, or a ZIP with one page per chapter. Both include contents, search, text settings and ten themes: Paper, Midnight, Academic, Terminal, Sepia, Minimal, Textbook, Slate, Rose and Contrast. Colors, fonts, spacing, alignment, headings, pictures, title page and navigation can be changed, and long books can be read one chapter at a time.
 
 ## Privacy and safety
 

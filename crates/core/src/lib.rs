@@ -31,7 +31,7 @@ pub struct ImportOptions {
 
 impl ImportOptions {
     pub fn new(worker: PathBuf) -> Self {
-        Self { worker, timeout: Duration::from_secs(60), memory_bytes: 512 << 20, image_root: None }
+        Self { worker, timeout: Duration::from_secs(60), memory_bytes: 1 << 30, image_root: None }
     }
 }
 
@@ -203,7 +203,7 @@ fn work(args: &[String]) -> Result<(), ParseError> {
     let [input, out, memory, seconds, filename, rest @ ..] = args else {
         return Err(internal("bad worker arguments"));
     };
-    restrict(memory.parse().unwrap_or(512 << 20), seconds.parse().unwrap_or(60))?;
+    restrict(memory.parse().unwrap_or(1 << 30), seconds.parse().unwrap_or(60))?;
     let limits = Limits::default();
     let size = std::fs::metadata(input).map_err(|_| internal("The file is not readable."))?.len();
     if size > limits.input_bytes {

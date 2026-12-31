@@ -6,7 +6,11 @@
   var key = "metabiblos:" + body.getAttribute("data-book") + ":";
   // Storage is unavailable in sandboxed previews and some private modes; reading works without it.
   function get(name) { try { return localStorage.getItem(key + name); } catch (e) { return null; } }
-  function set(name, value) { try { localStorage.setItem(key + name, value); } catch (e) { /* optional */ } }
+  function set(name, value) {
+    try { localStorage.setItem(key + name, value); } catch (e) { /* optional */ }
+    if (window.MBB.hook) window.MBB.hook(name, value);
+  }
+  window.MBB = {};
 
   // Panels
   var names = ["toc", "search", "settings"];
@@ -66,12 +70,106 @@
   $("settings").addEventListener("click", function (e) {
     var b = e.target.closest("button");
     if (!b) return;
+    if (b.id === "mode") { setMode(!body.classList.contains("paged")); return; }
     if (b.hasAttribute("data-reset")) { size = 0; leading = 0; }
     size += Number(b.getAttribute("data-size")) || 0;
     leading += Number(b.getAttribute("data-leading")) || 0;
     apply();
   });
   if (size || leading) apply();
+
+  // One chapter at a time. Only a page that holds the whole book has a choice.
+  var main = $("content");
+  var pages = Array.prototype.slice.call(main.querySelectorAll(":scope > .title-page, :scope > .chapter"));
+  var mode = $("mode");
+  var turn = null;
+  var here = 0;
+  function pageOf(el) {
+    var page = el && el.closest(".chapter, .title-page");
+    return page ? pages.indexOf(page) : -1;
+  }
+  function name(page) { return page.querySelector("h1, .chapter-title").textContent; }
+  function link(i, rel, label) {
+    if (!pages[i]) return;
+    var a = document.createElement("a");
+    a.href = "#" + (pages[i].id || "content");
+    a.rel = rel;
+    var small = document.createElement("span");
+    small.textContent = label;
+    a.append(small, name(pages[i]));
+    a.addEventListener("click", function (e) { e.preventDefault(); open(i, true); });
+    turn.append(a);
+  }
+  /** Shows one page. The others stay in the document, so search and links still find them. */
+  function open(i, start) {
+    here = Math.max(0, Math.min(pages.length - 1, i));
+    pages.forEach(function (p, n) { p.classList.toggle("here", n === here); });
+    turn.textContent = "";
+    link(here - 1, "prev", "Previous");
+    link(here + 1, "next", "Next");
+    current();
+    if (start) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      var title = pages[here].querySelector("h1, .chapter-title");
+      title.tabIndex = -1;
+      title.focus({ preventScroll: true });
+      remember();
+    }
+  }
+  function setMode(on, quiet) {
+    if (!mode) return;
+    var at = place();
+    if (on && !turn) {
+      turn = document.createElement("nav");
+      turn.className = "pager";
+      turn.id = "turn";
+      turn.setAttribute("aria-label", "Chapter");
+      main.append(turn);
+    }
+    body.classList.toggle("paged", on);
+    mode.setAttribute("aria-pressed", String(on));
+    mode.textContent = on ? "On" : "Off";
+    if (on) open(Math.max(0, pageOf(at)));
+    if (at && !quiet) at.scrollIntoView({ behavior: "instant" });
+    if (!quiet) set("mode", on ? "chapters" : "scroll");
+  }
+  /** Brings a block into view, turning to its chapter first. */
+  function go(id) {
+    var el = id && $(id);
+    if (!el || !main.contains(el)) return false;
+    if (body.classList.contains("paged") && pageOf(el) >= 0) open(pageOf(el));
+    el.scrollIntoView({ behavior: "instant" });
+    return true;
+  }
+  /** The block at the top of the window. */
+  function place() {
+    var x = main.getBoundingClientRect().left + main.clientWidth / 2;
+    for (var y = 70; y < innerHeight; y += 24) {
+      var el = document.elementFromPoint(x, y);
+      el = el && el.closest("[id]");
+      if (el && el !== main && main.contains(el)) return el;
+    }
+    return null;
+  }
+  /** Marks the open chapter in the contents. */
+  function current() {
+    if (!mode) return;
+    var i = body.classList.contains("paged") ? here : pageOf(place());
+    var id = pages[i] && pages[i].id;
+    $("toc").querySelectorAll("[aria-current]").forEach(function (a) { a.removeAttribute("aria-current"); });
+    var a = id && $("toc").querySelector('a[href="#' + id + '"]');
+    if (!a) return;
+    a.setAttribute("aria-current", "true");
+    var box = $("toc").getBoundingClientRect(), row = a.getBoundingClientRect();
+    if (row.top < box.top || row.bottom > box.bottom) $("toc").scrollTop += row.top - box.top - box.height / 3;
+  }
+  document.addEventListener("keydown", function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    // Wide code and tables scroll sideways with the same keys.
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.closest("pre, .table, .equation")) return;
+    var a = document.querySelector('.pager [rel="' + (e.key === "ArrowLeft" ? "prev" : "next") + '"]');
+    if (a && a.offsetParent) { e.preventDefault(); a.click(); }
+  });
 
   // Search
   function fold(s) {
@@ -185,22 +283,45 @@
   // Highlight the place a link or search result points to.
   function mark() {
     document.querySelectorAll(".found").forEach(function (el) { el.classList.remove("found"); });
-    var id = location.hash.slice(1);
+    var id = decodeURIComponent(location.hash.slice(1));
+    if (body.classList.contains("paged")) go(id);
     var el = id && $(id);
-    if (el && el.matches("p,pre,figure,.table,.footnote,.equation")) el.classList.add("found");
+    if (el && el.matches("p,pre,figure,.table,.footnote,.equation,.formula")) el.classList.add("found");
   }
   window.addEventListener("hashchange", mark);
-  mark();
+  // Following the same link twice does not change the address.
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest('a[href^="#"]');
+    if (a && !e.defaultPrevented && a.hash === location.hash) mark();
+  });
 
-  // Reading position
-  var spot = "scroll:" + location.pathname.split("/").pop();
-  if (!location.hash) {
-    var saved = Number(get(spot));
-    if (saved > 0) window.scrollTo(0, saved * root.scrollHeight);
+  // Reading position: the block at the top of the window, so it survives other sizes and themes.
+  var spot = "place:" + location.pathname.split("/").pop();
+  function remember() {
+    var el = place();
+    if (el) set(spot, el.id);
   }
+  function themed() {
+    var saved = get("mode") || chosen;
+    setMode(saved ? saved === "chapters" : body.classList.contains("by-chapter"), true);
+  }
+  var chosen = null;
+  themed();
+  if (location.hash) mark();
+  else go(get(spot));
+  current();
   var pending;
   window.addEventListener("scroll", function () {
     clearTimeout(pending);
-    pending = setTimeout(function () { set(spot, (window.scrollY / root.scrollHeight).toFixed(5)); }, 300);
+    pending = setTimeout(function () { remember(); current(); }, 250);
   }, { passive: true });
+  window.MBB.themed = themed;
+  window.MBB.restore = function (saved) {
+    size = Number(saved.size) || 0;
+    leading = Number(saved.leading) || 0;
+    if (size || leading) apply();
+    if (saved.mode) { chosen = saved.mode; themed(); }
+    go(saved.place);
+    current();
+  };
 })();

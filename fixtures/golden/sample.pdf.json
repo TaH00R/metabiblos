@@ -19,11 +19,11 @@
   ],
   "chapters": [
     {
-      "id": "id-2",
+      "id": "id-3",
       "title": "The First Light",
       "blocks": [
         {
-          "id": "id-3",
+          "id": "id-4",
           "type": "paragraph",
           "inlines": [
             {
@@ -47,7 +47,7 @@
           ]
         },
         {
-          "id": "id-4",
+          "id": "id-5",
           "type": "paragraph",
           "inlines": [
             {
@@ -71,7 +71,7 @@
           ]
         },
         {
-          "id": "id-5",
+          "id": "id-6",
           "type": "heading",
           "level": 2,
           "inlines": [
@@ -96,7 +96,7 @@
           ]
         },
         {
-          "id": "id-6",
+          "id": "id-7",
           "type": "paragraph",
           "inlines": [
             {
@@ -146,11 +146,11 @@
       ]
     },
     {
-      "id": "id-7",
+      "id": "id-8",
       "title": "The Second Light",
       "blocks": [
         {
-          "id": "id-8",
+          "id": "id-9",
           "type": "paragraph",
           "inlines": [
             {
@@ -174,7 +174,7 @@
           ]
         },
         {
-          "id": "id-9",
+          "id": "id-10",
           "type": "paragraph",
           "inlines": [
             {
@@ -198,7 +198,7 @@
           ]
         },
         {
-          "id": "id-10",
+          "id": "id-11",
           "type": "paragraph",
           "inlines": [
             {
@@ -222,16 +222,24 @@
           ]
         },
         {
-          "id": "id-11",
-          "type": "pageFallback",
-          "page": 4,
-          "reason": "This page has no text layer and needs OCR.",
+          "id": "id-12",
+          "type": "figure",
+          "assetId": "id-2",
+          "alt": "Page 4 of the original, shown as a picture.",
+          "decorative": false,
+          "caption": [],
           "origin": "imported",
           "provenance": [
             {
               "sourceId": "id-1",
               "page": 4,
-              "method": "native"
+              "bbox": [
+                0.0,
+                0.0,
+                1.0,
+                1.0
+              ],
+              "method": "crop"
             }
           ]
         }
@@ -251,7 +259,17 @@
       ]
     }
   ],
-  "assets": [],
+  "assets": [
+    {
+      "id": "id-2",
+      "sha256": "c92e841e49b5b1972a3f4fa14b7e93df77553b075888583e367966d156b1cbf2",
+      "mime": "image/webp",
+      "size": 712,
+      "path": "assets/c92e841e49b5b1972a3f4fa14b7e93df77553b075888583e367966d156b1cbf2.webp",
+      "width": 1102,
+      "height": 1426
+    }
+  ],
   "diagnostics": [
     {
       "code": "PDF_BASIC_EXTRACTION",
@@ -267,16 +285,16 @@
       "sourceId": "id-1"
     },
     {
-      "code": "PDF_IMAGES_OMITTED",
-      "severity": "warning",
-      "message": "Pictures on page 4 were not extracted.",
-      "suggestion": "PDF image extraction is not supported yet.",
+      "code": "PDF_PICTURES",
+      "severity": "info",
+      "message": "Kept as printed: 1 figure(s), 0 formula(s) and 0 table(s). Rebuilt as text: 0 table(s).",
+      "suggestion": "Figure descriptions were made from captions and labels; improve them in the editor.",
       "sourceId": "id-1"
     },
     {
-      "code": "OCR_REQUIRED",
+      "code": "PDF_PAGE_AS_PICTURE",
       "severity": "warning",
-      "message": "No text layer on page 4. A placeholder marks each page.",
+      "message": "No readable text on page 4; shown as pictures, so they cannot be searched.",
       "suggestion": "Text recognition (OCR) is not available yet.",
       "sourceId": "id-1"
     }

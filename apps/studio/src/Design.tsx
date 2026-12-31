@@ -12,7 +12,15 @@ const COLORS: [keyof Theme["colors"], string][] = [
   ["codeBackground", "Code background"],
   ["codeText", "Code text"],
 ];
-const FONT_NAMES = { serif: "Book serif", humanist: "Humanist sans", slab: "Slab serif", sans: "System sans", mono: "Monospace" };
+const FONT_NAMES = {
+  serif: "Book serif",
+  classic: "Classic serif",
+  humanist: "Humanist sans",
+  slab: "Slab serif",
+  sans: "System sans",
+  rounded: "Rounded sans",
+  mono: "Monospace",
+};
 const VIEWS = [
   ["Phone", 360],
   ["Tablet", 768],
@@ -45,6 +53,21 @@ export function unreadable(theme: Theme): string[] {
   ];
   return pairs.filter(([, a, b]) => contrast(a, b) < 4.5).map(([name, a, b]) => `${name}: ${contrast(a, b).toFixed(1)}:1`);
 }
+
+type Sizes = "fontSize" | "lineHeight" | "contentWidth" | "headingScale" | "letterSpacing" | "figureWidth";
+type Choices =
+  | "fontBody"
+  | "fontHeading"
+  | "fontCode"
+  | "paragraphs"
+  | "headings"
+  | "navigation"
+  | "align"
+  | "figures"
+  | "links"
+  | "titlePage"
+  | "reading"
+  | "contents";
 
 interface Props {
   id: string;
@@ -114,14 +137,27 @@ export function Design({ id, theme: saved, onChange, save }: Props) {
     }
   };
   const preset = presets.find((p) => p.id === theme.id);
-  const range = (label: string, key: "fontSize" | "lineHeight" | "contentWidth", min: number, max: number, step: number, unit: string) => (
+  const range = (label: string, key: Sizes, min: number, max: number, step: number, unit: string, scale = 1) => (
     <label>
-      {label}: {theme[key]}
+      {label}: {Math.round(theme[key] * scale * 100) / 100}
       {unit}
-      <input type="range" min={min} max={max} step={step} value={theme[key]} onChange={(e) => change({ ...theme, [key]: Number(e.target.value) })} />
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={Math.round(theme[key] * scale * 100) / 100}
+        onChange={(e) => change({ ...theme, [key]: Number(e.target.value) / scale })}
+      />
     </label>
   );
-  const select = <K extends "fontBody" | "fontHeading" | "fontCode" | "paragraphs" | "headings" | "navigation">(
+  const check = (label: string, key: "hyphenate" | "dropCaps" | "adaptPictures") => (
+    <label className="check">
+      <input type="checkbox" checked={theme[key]} onChange={(e) => change({ ...theme, [key]: e.target.checked })} />
+      {label}
+    </label>
+  );
+  const select = <K extends Choices>(
     label: string,
     key: K,
     options: Record<Theme[K], string>,
@@ -169,10 +205,19 @@ export function Design({ id, theme: saved, onChange, save }: Props) {
           <legend>Type</legend>
           {select("Body font", "fontBody", FONT_NAMES)}
           {select("Heading font", "fontHeading", FONT_NAMES)}
+          {select("Code font", "fontCode", FONT_NAMES)}
           {range("Text size", "fontSize", 12, 32, 1, " px")}
+          {range("Heading size", "headingScale", 70, 160, 5, "%", 100)}
           {range("Line height", "lineHeight", 1.2, 2.4, 0.05, "")}
-          {range("Text width", "contentWidth", 30, 120, 2, " characters")}
+          {range("Letter spacing", "letterSpacing", -3, 15, 1, "%", 100)}
+        </fieldset>
+        <fieldset>
+          <legend>Page</legend>
+          {range("Line length", "contentWidth", 30, 120, 2, " characters")}
           {select("Paragraphs", "paragraphs", { spaced: "Space between", indented: "First-line indent" })}
+          {select("Alignment", "align", { start: "Even word spacing", justify: "Straight edges on both sides" })}
+          {check("Hyphenate long words", "hyphenate")}
+          {check("Large first letter in each chapter", "dropCaps")}
           {select("Headings", "headings", {
             plain: "Plain",
             centered: "Centered",
@@ -180,6 +225,19 @@ export function Design({ id, theme: saved, onChange, save }: Props) {
             prompt: "Prompt mark",
             caps: "Spaced capitals",
           })}
+          {select("Links", "links", { underlined: "Underlined", plain: "Color only until pointed at" })}
+          {select("Title page", "titlePage", { plain: "Plain", centered: "Centered", band: "Color band" })}
+        </fieldset>
+        <fieldset>
+          <legend>Pictures</legend>
+          {select("Frame", "figures", { plain: "None", framed: "Thin line", card: "Card" })}
+          {range("Largest width", "figureWidth", 30, 100, 5, "%")}
+          {check("Invert pictures on dark pages (suits drawings)", "adaptPictures")}
+        </fieldset>
+        <fieldset>
+          <legend>Finding your way</legend>
+          {select("Reading", "reading", { scroll: "Whole book on one page", chapters: "One chapter at a time" })}
+          {select("Contents list", "contents", { sections: "Chapters and sections", chapters: "Chapters only" })}
           {select("Contents on wide screens", "navigation", { sidebar: "Always visible", drawer: "Open on demand" })}
         </fieldset>
         <fieldset className="colors">
