@@ -1,4 +1,7 @@
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 use base64::Engine;
 use metabiblos_model::*;
@@ -13,6 +16,8 @@ pub struct Limits {
     pub image_bytes: u64,
     pub image_pixels: u64,
     pub pages: usize,
+    /// Time the caller allows for the whole import. Optional work stops before it runs out.
+    pub time: Duration,
 }
 
 impl Default for Limits {
@@ -24,6 +29,7 @@ impl Default for Limits {
             image_bytes: 20 << 20,
             image_pixels: 40_000_000,
             pages: 5_000,
+            time: Duration::from_secs(60),
         }
     }
 }
@@ -50,6 +56,7 @@ pub(crate) struct Importer<'a> {
     pub limits: Limits,
     pub source: Source,
     pub filename: &'a str,
+    started: Instant,
     resolver: Option<&'a dyn AssetResolver>,
     progress: &'a mut dyn FnMut(&str, f32),
     assets: Vec<(Asset, Vec<u8>)>,
@@ -71,6 +78,7 @@ impl<'a> Importer<'a> {
                 size: request.bytes.len() as u64,
             },
             filename: request.filename,
+            started: Instant::now(),
             resolver: request.resolver,
             progress,
             assets: vec![],
@@ -78,6 +86,11 @@ impl<'a> Importer<'a> {
             diagnostics: vec![],
             seen: HashMap::new(),
         }
+    }
+
+    /// When optional work has to stop so that the rest still fits in the time limit.
+    pub fn soft_deadline(&self) -> Instant {
+        self.started + self.limits.time.mul_f64(0.8)
     }
 
     pub fn progress(&mut self, phase: &str, fraction: f32) {

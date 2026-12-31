@@ -132,7 +132,7 @@ pub(crate) fn parse(im: &mut Importer, bytes: &[u8]) -> Result<(Metadata, Vec<Ch
     let metrics = Metrics::measure(&lines, info.len());
     let (lines, regions) = pdf_regions::find(lines, &info, &metrics);
     let body = metrics.body as f64 / 2.0;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(70);
+    let deadline = im.soft_deadline();
     let (images, late) =
         pdf_image::cut(&pdf, &regions, body, deadline, &mut |done| im.progress("pictures", 0.5 + 0.4 * done));
     let assets: Vec<Option<String>> = images

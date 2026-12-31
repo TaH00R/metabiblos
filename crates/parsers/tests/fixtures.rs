@@ -276,3 +276,14 @@ fn academic_pdf_keeps_figures_formulas_tables_notes_and_parts() {
     // "well-" ends a line, and the book writes "well-made" elsewhere.
     assert!(json.contains("every keeper of a well-made tower"));
 }
+
+#[test]
+fn running_out_of_time_costs_pictures_not_the_book() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/academic.pdf");
+    let limits = Limits { time: std::time::Duration::ZERO, ..Limits::default() };
+    let bytes = std::fs::read(path).unwrap();
+    let request = ParseRequest { bytes: &bytes, filename: "academic.pdf", limits, resolver: None };
+    let book = parse(&request, &mut |_, _| {}).unwrap().book;
+    assert!(codes(&book).contains(&"PDF_PICTURES_INCOMPLETE") && book.assets.is_empty());
+    assert!(serde_json::to_string(&book).unwrap().contains("every keeper of a well-made tower"));
+}

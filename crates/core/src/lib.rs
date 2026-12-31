@@ -203,8 +203,9 @@ fn work(args: &[String]) -> Result<(), ParseError> {
     let [input, out, memory, seconds, filename, rest @ ..] = args else {
         return Err(internal("bad worker arguments"));
     };
-    restrict(memory.parse().unwrap_or(1 << 30), seconds.parse().unwrap_or(60))?;
-    let limits = Limits::default();
+    let seconds = seconds.parse().unwrap_or(60);
+    restrict(memory.parse().unwrap_or(1 << 30), seconds)?;
+    let limits = Limits { time: Duration::from_secs(seconds), ..Limits::default() };
     let size = std::fs::metadata(input).map_err(|_| internal("The file is not readable."))?.len();
     if size > limits.input_bytes {
         return Err(ParseError::new(
