@@ -1,6 +1,6 @@
 # Browser version
 
-A website that turns a book into HTML, where the book never leaves the visitor's computer. We host static files only: no accounts, uploads, database or server-side conversion. **Built, not published yet.** Editing and theme design are still only in the local Studio.
+A website that turns a book into HTML, where the book never leaves the visitor's computer. We host static files only: no accounts, uploads, database or server-side conversion. **Live at <https://tah00r.github.io/metabiblos/>** since 2026-12-31. Editing and theme design are still only in the local Studio.
 
 ## What works
 Open a PDF, EPUB, Markdown or text file; see progress and cancel; read the result; choose a theme; download a single page or a ZIP site. Nothing is saved.
@@ -32,7 +32,7 @@ The four textbooks give the same document as on the command line, apart from IDs
 - Never put `metabiblos serve` online. It has no accounts and is built for one person.
 
 ## Publishing
-Any static host will do, also in a subfolder. For GitHub Pages: set Settings, Pages, Source to "GitHub Actions" once, then run the workflow "Publish website" by hand.
+Any static host will do, also in a subfolder. Ours is on GitHub Pages. To update it, run the workflow "Publish website" by hand; pushing to `main` does not change the site.
 
 ## Next
 - Try it on phones and in Safari.

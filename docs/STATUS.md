@@ -78,6 +78,6 @@ The 19 are encrypted (7), use letters the file does not identify (7), or are unu
 
 ## Next
 
-1. Publish the browser version, then add editing to it, see [BROWSER_VERSION](BROWSER_VERSION.md).
+1. Editing in the browser version, and tests on phones and Safari, see [BROWSER_VERSION](BROWSER_VERSION.md).
 2. Try real, licensed books and add the failures as fixtures.
 3. Milestone 0.3: OCR, DOCX and HTML import.

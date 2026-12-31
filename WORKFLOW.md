@@ -11,17 +11,17 @@ Updated 2026-12-31. Unreleased, version 0.1.0. Start here to see what works, wha
 | Academic books | Figures, display formulas, tables, footnotes, lists, text styles, and links to figures and equations |
 | Studio | Convert a file, Read tab, block editor with undo, splitting and joining chapters, ten editable themes with live preview, download. Nothing is kept after it stops |
 | Export | Single HTML file, or ZIP site with search and contents; both work offline |
-| Website | Static files: convert, read, choose a theme and download in the browser. Not published yet |
+| Website | Static files: convert, read, choose a theme and download in the browser. Live at <https://tah00r.github.io/metabiblos/> |
 | Command line | import, validate, inspect, export, convert, themes, serve |
 | Tests | Rust, Studio and browser tests, plus a collection of 1,136 difficult PDFs |
 
-## Next: publish the browser version
+## Next: finish the browser version
 
-A website where everything happens in the visitor's browser and books are never uploaded. It is built (`make web`) and tested in Chromium, Firefox and Brave, but not published. Details and numbers: [docs/BROWSER_VERSION.md](docs/BROWSER_VERSION.md).
+A website where everything happens in the visitor's browser and books are never uploaded. It is live at <https://tah00r.github.io/metabiblos/> and tested in Chromium, Firefox and Brave. Details and numbers: [docs/BROWSER_VERSION.md](docs/BROWSER_VERSION.md).
 
 - [x] Prototype, measured, and a decision to go on
 - [x] Open, convert, read and download, without saving
-- [ ] Publish as static files (the workflow is ready; the owner starts it)
+- [x] Publish as static files (updated by running the workflow "Publish website")
 - [ ] Try it on phones and in Safari
 - [ ] Design and editing in the browser
 
