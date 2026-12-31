@@ -8,9 +8,9 @@ use std::{
 };
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use metabiblos_core::{FailureKind, ImportOptions, WORKER_ARG, import, worker_main};
+use metabiblos_core::{FailureKind, ImportOptions, WORKER_ARG, import, read_image, worker_main};
 use metabiblos_model::{Book, Severity, new_id, walk_blocks};
-use metabiblos_renderer::{Format, Theme, export, theme, themes};
+use metabiblos_renderer::{AssetReader, Format, Theme, export, theme, themes};
 use metabiblos_storage::{Project, StoreError};
 
 /// Turn books you have the right to use into responsive, offline-ready websites.
@@ -136,7 +136,7 @@ fn run(command: Command) -> Result<(), Failure> {
             if project.exists() {
                 return Err(Failure(BAD_ARGUMENTS, format!("{} already exists", project.display())));
             }
-            let (_, book) = import_to(&file, &project, &limits)?;
+            let book = import_to(&file, &project, &limits)?;
             println!(
                 "Imported \"{}\" ({} chapters) into {}",
                 book.metadata.title,
@@ -191,9 +191,8 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::Export { project, output } => write_export(&Project::open(&project)?, &output),
         Command::Convert { file, output, limits } => {
             find_theme(&output)?;
-            let temp = tempfile::tempdir().map_err(|e| Failure(PROCESSING, e.to_string()))?;
-            let (project, _) = import_to(&file, &temp.path().join("book.mbb"), &limits)?;
-            write_export(&project, &output)
+            let (temp, book) = convert(&file, &limits)?;
+            write_book(&book, &default_theme()?, &output, &|a| read_image(temp.path(), a))
         }
         Command::Themes => {
             for theme in themes() {
@@ -210,7 +209,8 @@ fn options(limits: &LimitArgs) -> Result<ImportOptions, Failure> {
     Ok(ImportOptions { timeout: Duration::from_secs(limits.timeout), ..ImportOptions::new(worker) })
 }
 
-fn import_to(file: &Path, target: &Path, limits: &LimitArgs) -> Result<(Project, Book), Failure> {
+/// Runs the converter. The folder holds the pictures and disappears when dropped.
+fn convert(file: &Path, limits: &LimitArgs) -> Result<(tempfile::TempDir, Book), Failure> {
     if !file.is_file() {
         return Err(Failure(BAD_ARGUMENTS, format!("{} is not a file", file.display())));
     }
@@ -227,9 +227,17 @@ fn import_to(file: &Path, target: &Path, limits: &LimitArgs) -> Result<(Project,
             Failure(code, format!("{} [{}]", e.message, e.code))
         })?;
     print_diagnostics(&book);
-    let paper = theme("paper").ok_or_else(|| Failure(PROCESSING, "missing default theme".into()))?;
-    let project = Project::create(target, &book, temp.path(), file, paper)?;
-    Ok((project, book))
+    Ok((temp, book))
+}
+
+fn import_to(file: &Path, target: &Path, limits: &LimitArgs) -> Result<Book, Failure> {
+    let (temp, book) = convert(file, limits)?;
+    Project::create(target, &book, temp.path(), file, default_theme()?)?;
+    Ok(book)
+}
+
+fn default_theme() -> Result<Theme, Failure> {
+    theme("paper").ok_or_else(|| Failure(PROCESSING, "missing default theme".into()))
 }
 
 fn print_diagnostics(book: &Book) {
@@ -255,16 +263,19 @@ fn find_theme(output: &OutputArgs) -> Result<Option<Theme>, Failure> {
 }
 
 fn write_export(project: &Project, output: &OutputArgs) -> Result<(), Failure> {
-    let chosen = find_theme(output)?;
     let revision = project.current()?;
-    let book = project.document(&revision)?;
+    write_book(&project.document(&revision)?, &revision.theme, output, &|a| project.read_asset(a))
+}
+
+fn write_book(book: &Book, default: &Theme, output: &OutputArgs, read: &AssetReader) -> Result<(), Failure> {
+    let chosen = find_theme(output)?;
     let format = match output.format {
         FormatArg::Html => Format::Html,
         FormatArg::Site => Format::Site,
     };
     let failed = |m: String| Failure(EXPORT, m);
-    let bytes = export(&book, chosen.as_ref().unwrap_or(&revision.theme), format, &|a| project.read_asset(a))
-        .map_err(|e| failed(e.to_string()))?;
+    let bytes =
+        export(book, chosen.as_ref().unwrap_or(default), format, read).map_err(|e| failed(e.to_string()))?;
     let folder = match output.out.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),

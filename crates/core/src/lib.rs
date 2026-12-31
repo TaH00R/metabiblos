@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use metabiblos_model::{Book, validate};
+use metabiblos_model::{Asset, Book, extension_for, validate};
 use metabiblos_parsers::{AssetResolver, Limits, MAX_THREADS, ParseError, ParseRequest, parse};
 use serde::{Deserialize, Serialize};
 
@@ -154,6 +154,18 @@ pub fn import(
         return Err(ImportError::processing("INVALID_MODEL", issue.to_string()));
     }
     Ok(book)
+}
+
+/// Reads a picture that `import` wrote to `out`.
+pub fn read_image(out: &Path, asset: &Asset) -> std::io::Result<Vec<u8>> {
+    // Descriptors come from validated documents, but never trust a path with the filesystem.
+    let safe = extension_for(&asset.mime)
+        .is_some_and(|ext| asset.path == format!("assets/{}.{ext}", asset.sha256))
+        && asset.sha256.bytes().all(|b| b.is_ascii_hexdigit());
+    if !safe {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    std::fs::read(out.join(&asset.path))
 }
 
 struct DirectoryImages(PathBuf);
