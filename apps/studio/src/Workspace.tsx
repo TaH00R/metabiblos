@@ -44,7 +44,7 @@ export function Workspace({ id, tab }: { id: string; tab: string }) {
     if (book && theme) latest.current = { book, theme };
   }, [book, theme]);
   useEffect(() => {
-    if (book) document.title = `${book.metadata.title} · METABIBLOS`;
+    if (book) document.title = `${book.metadata.title} · Metabiblos`;
   }, [book]);
 
   /** Saves everything outstanding. Resolves to whether the server now has the latest state. */

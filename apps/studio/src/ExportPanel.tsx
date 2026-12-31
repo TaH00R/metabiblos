@@ -49,7 +49,7 @@ export function ExportPanel({ id, theme, save }: { id: string; theme: Theme; sav
         included.
       </p>
       <p className="quiet">
-        Nothing is kept after {api.place === "browser" ? "you close or reload this tab" : "METABIBLOS stops"}, so download the book before you finish. Downloading does not publish
+        Nothing is kept after {api.place === "browser" ? "you close or reload this tab" : "Metabiblos stops"}, so download the book before you finish. Downloading does not publish
         anything. Before you share a book, make sure you have the right to distribute it.
       </p>
       <button type="button" className="primary" disabled={busy} onClick={() => void run()}>

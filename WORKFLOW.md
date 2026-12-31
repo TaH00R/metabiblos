@@ -11,13 +11,13 @@ Updated 2026-12-31. Unreleased, version 0.1.0. Start here to see what works, wha
 | Academic books | Figures, display formulas, tables, footnotes, lists, text styles, and links to figures and equations |
 | Studio | Convert a file, Read tab, block editor with undo, splitting and joining chapters, ten editable themes with live preview, download. Nothing is kept after it stops |
 | Export | Single HTML file, or ZIP site with search and contents; both work offline |
-| Website | Static files: the whole Studio in the browser. Live at <https://metabiblos.pages.dev/> |
+| Website | Static files: the whole Studio in the browser. Live at <https://metabiblos.tahoor.dev/> |
 | Command line | import, validate, inspect, export, convert, themes, serve |
 | Tests | Rust, Studio and browser tests, plus a collection of 1,136 difficult PDFs |
 
 ## Next: finish the browser version
 
-A website where everything happens in the visitor's browser and books are never uploaded. It is the full Studio, live at <https://metabiblos.pages.dev/> and tested there in Chromium, Firefox and Brave. Details and numbers: [docs/BROWSER_VERSION.md](docs/BROWSER_VERSION.md).
+A website where everything happens in the visitor's browser and books are never uploaded. It is the full Studio, live at <https://metabiblos.tahoor.dev/> and tested there in Chromium, Firefox and Brave. Details and numbers: [docs/BROWSER_VERSION.md](docs/BROWSER_VERSION.md).
 
 - [x] Prototype, measured, and a decision to go on
 - [x] Open, convert, read and download, without saving
@@ -25,7 +25,7 @@ A website where everything happens in the visitor's browser and books are never 
 - [ ] Try it on phones and in Safari
 - [x] The full Studio in the browser: editing, chapters, themes
 - [x] Publish it on Cloudflare Pages, in place of the GitHub page
-- [ ] Connect the address metabiblos.tahoor.dev
+- [x] Connect the address metabiblos.tahoor.dev
 
 ## Open, roughly in order
 

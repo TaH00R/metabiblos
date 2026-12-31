@@ -12,7 +12,7 @@ const website: Plugin = {
   transformIndexHtml: {
     order: "post",
     handler: (html) => ({
-      html: html.replace("<title>METABIBLOS Studio</title>", "<title>METABIBLOS: book to HTML</title>"),
+      html: html.replace("<title>Metabiblos Studio</title>", "<title>Metabiblos: book to HTML</title>"),
       tags: [
         { tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: POLICY }, injectTo: "head-prepend" },
         { tag: "meta", attrs: { name: "referrer", content: "no-referrer" }, injectTo: "head" },

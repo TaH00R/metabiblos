@@ -284,7 +284,7 @@ fn lone_brackets(lines: &mut [Line]) {
 fn encrypted() -> ParseError {
     ParseError::new(
         "UNSUPPORTED_ENCRYPTED_INPUT",
-        "This PDF is encrypted. METABIBLOS does not remove protection; use an unprotected copy.",
+        "This PDF is encrypted. Metabiblos does not remove protection; use an unprotected copy.",
     )
 }
 

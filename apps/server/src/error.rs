@@ -29,7 +29,7 @@ impl ApiError {
     }
     pub fn closed() -> Self {
         let message =
-            "This book is no longer open. Books stay open until METABIBLOS stops. Convert the file again.";
+            "This book is no longer open. Books stay open until Metabiblos stops. Convert the file again.";
         Self::new(StatusCode::NOT_FOUND, "BOOK_CLOSED", message)
     }
     pub fn stale() -> Self {

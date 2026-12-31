@@ -170,7 +170,7 @@ fn check_encryption(package: &mut Package, im: &mut Importer) -> Result<(), Pars
     let drm = || {
         ParseError::new(
             "UNSUPPORTED_ENCRYPTED_INPUT",
-            "This book is encrypted or protected by DRM. METABIBLOS does not remove protection; use a DRM-free copy.",
+            "This book is encrypted or protected by DRM. Metabiblos does not remove protection; use a DRM-free copy.",
         )
     };
     if package.has("META-INF/rights.xml") || package.has("META-INF/license.lcpl") {

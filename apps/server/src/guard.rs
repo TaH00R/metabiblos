@@ -65,7 +65,7 @@ fn check(app: &App, request: &Request) -> Result<(), ApiError> {
             return Err(ApiError::new(
                 StatusCode::UNAUTHORIZED,
                 "UNAUTHENTICATED",
-                "Open the link that METABIBLOS printed when it started.",
+                "Open the link that Metabiblos printed when it started.",
             ));
         }
         if !matches!(*request.method(), Method::GET | Method::HEAD) && !headers.contains_key(CSRF_HEADER) {

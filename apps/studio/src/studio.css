@@ -37,8 +37,10 @@ button.primary { background: var(--accent); color: var(--on-accent); border-colo
 
 /* Home */
 .home-screen { max-width: 60rem; margin: 0 auto; padding: 2.5rem 1.25rem 5rem; }
-.masthead h1 { font-size: 2.2rem; letter-spacing: 0.06em; }
-.masthead p { margin: 0.2rem 0 2rem; color: var(--quiet); font-family: var(--serif); }
+.masthead { display: flex; align-items: center; gap: 1rem; margin-bottom: 2rem; }
+.masthead img { flex: none; }
+.masthead h1 { font-size: 2.2rem; }
+.masthead p { margin: 0.2rem 0 0; color: var(--quiet); font-family: var(--serif); }
 .drop { border: 2px dashed var(--line); border-radius: 0.5rem; padding: 2rem; margin-bottom: 2.5rem; background: var(--sheet); }
 .drop.over { border-color: var(--accent); }
 .drop p { margin: 0.8rem 0 0; max-width: 60ch; }

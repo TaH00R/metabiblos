@@ -305,3 +305,13 @@ test("screens are accessible and fit at 360, 768 and 1440", async ({ page, studi
 test("the CLI reads a project the same way", () => {
   expect(execFileSync(BIN, ["themes"]).toString().trim().split("\n")).toHaveLength(10);
 });
+
+test("the logo is shown on the start page and in the browser tab", async ({ page, studio }) => {
+  expect(studio.url).toBeTruthy();
+  await expect(page).toHaveTitle("Metabiblos");
+  await expect(page.getByRole("heading", { name: "Metabiblos", exact: true })).toBeVisible();
+  await expect.poll(() => page.locator(".masthead img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+  const icon = await page.locator('link[rel="icon"]').evaluate((l: HTMLLinkElement) => l.href);
+  const response = await page.request.get(icon);
+  expect(response.headers()["content-type"]).toBe("image/svg+xml");
+});

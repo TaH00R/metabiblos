@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api.ts";
+import logo from "./logo.svg";
 import type { Job } from "./types.ts";
 
 const PHASES: Record<string, string> = {
@@ -32,7 +33,7 @@ export function Home() {
   const abort = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    document.title = "METABIBLOS";
+    document.title = "Metabiblos";
     // Converting works without this list, so a failure is not worth a message.
     api.open().then(setOpen, () => undefined);
   }, []);
@@ -67,8 +68,11 @@ export function Home() {
   return (
     <div className="home-screen">
       <header className="masthead">
-        <h1>METABIBLOS</h1>
-        <p>Any book. Your design. The web.</p>
+        <img src={logo} alt="" width="64" height="64" />
+        <div>
+          <h1>Metabiblos</h1>
+          <p>Any book. Your design. The web.</p>
+        </div>
       </header>
       <main>
         <section
@@ -127,7 +131,7 @@ export function Home() {
               <p>
                 Check the result, change its look, then download it as a web page. Files stay on this computer
                 {here ? ": this page does the work itself and uploads nothing" : ""}, and nothing is kept after{" "}
-                {here ? "you close or reload this tab" : "METABIBLOS stops"}. Convert only books you have the right to use.
+                {here ? "you close or reload this tab" : "Metabiblos stops"}. Convert only books you have the right to use.
               </p>
             </>
           )}
@@ -135,7 +139,7 @@ export function Home() {
         {open.length > 0 && (
           <section aria-labelledby="open-books">
             <h2 id="open-books">Open now</h2>
-            <p className="quiet">These stay open until {here ? "you close or reload this tab" : "METABIBLOS stops"}.</p>
+            <p className="quiet">These stay open until {here ? "you close or reload this tab" : "Metabiblos stops"}.</p>
             <ul className="open-books">
               {open.map((b) => (
                 <li key={b.id}>

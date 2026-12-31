@@ -2,7 +2,7 @@
 
 A website that turns a book into HTML, where the book never leaves the visitor's computer. We host static files only: no accounts, uploads, database or server-side conversion. It is the same Studio as in the local version: reading, editing, chapters, theme design and download.
 
-**State:** live at <https://metabiblos.pages.dev/> on Cloudflare Pages since 2026-12-31. The earlier, simpler page on GitHub Pages is offline.
+**State:** live at <https://metabiblos.tahoor.dev/> on Cloudflare Pages since 2026-12-31. The earlier, simpler page on GitHub Pages is offline.
 
 ## How it works
 The screens in `apps/studio/src` talk to one interface, `Api` in `backend.ts`. The build picks who answers:
@@ -49,6 +49,5 @@ npx wrangler pages deploy apps/web/dist --project-name metabiblos --branch main
 Cloudflare Pages takes files of up to 25 MB.
 
 ## Next
-- Connect the address metabiblos.tahoor.dev.
 - Try it on phones and in Safari.
 - A project file to download and open again, so that work can go on later.

@@ -21,14 +21,14 @@ export interface Studio {
 }
 
 const DIST = join(ROOT, "apps/web/dist");
-const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".txt": "text/plain" };
+const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".txt": "text/plain" };
 
 /** The headers of `_headers` for one path, as Cloudflare Pages reads that file. */
 function hosted(path: string): Record<string, string> {
   const out: Record<string, string> = {};
   let on = false;
   for (const line of readFileSync(join(DIST, "_headers"), "utf8").split("\n")) {
-    if (line.startsWith("/")) on = path.startsWith(line.replace(/\*$/, ""));
+    if (line.startsWith("/")) on = line.endsWith("*") ? path.startsWith(line.slice(0, -1)) : path === line;
     const [, name, value] = /^ +([\w-]+): (.+)$/.exec(line) ?? [];
     if (on && name && value) out[name] = value;
   }

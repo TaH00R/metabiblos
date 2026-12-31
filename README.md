@@ -8,7 +8,7 @@ METABIBLOS turns books you have the right to use into structured, editable, resp
 
 ![The Read screen, showing a textbook page with a diagram](docs/images/studio-read.png)
 
-> **Status:** early and unreleased. Tested on Linux; on Windows 11 the Rust tests pass and the Studio has not been tested. See [where we stand and what is left](WORKFLOW.md). The [browser version](https://metabiblos.pages.dev/) needs no installation and uploads nothing ([details](docs/BROWSER_VERSION.md)).
+> **Status:** early and unreleased. Tested on Linux; on Windows 11 the Rust tests pass and the Studio has not been tested. See [where we stand and what is left](WORKFLOW.md). The [browser version](https://metabiblos.tahoor.dev/) needs no installation and uploads nothing ([details](docs/BROWSER_VERSION.md)).
 
 ## Run it
 

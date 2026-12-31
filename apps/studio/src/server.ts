@@ -11,7 +11,7 @@ async function request(method: string, path: string, init: RequestInit = {}): Pr
     });
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") throw e;
-    throw new ApiError(0, "OFFLINE", "The METABIBLOS server is not responding. Check that it is still running.");
+    throw new ApiError(0, "OFFLINE", "The Metabiblos server is not responding. Check that it is still running.");
   }
   if (response.ok) return response;
   const body: unknown = await response.json().catch(() => null);

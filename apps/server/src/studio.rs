@@ -22,8 +22,8 @@ pub(crate) async fn index(
         return ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response();
     }
     if !app.has_session(&headers) {
-        let page = "<!DOCTYPE html><html lang=\"en\"><title>METABIBLOS</title><h1>Open the launch link</h1>\
-<p>This page is private to you. Use the full link that METABIBLOS printed in the terminal when it started.</p></html>";
+        let page = "<!DOCTYPE html><html lang=\"en\"><title>Metabiblos</title><h1>Open the launch link</h1>\
+<p>This page is private to you. Use the full link that Metabiblos printed in the terminal when it started.</p></html>";
         return (StatusCode::UNAUTHORIZED, Html(page)).into_response();
     }
     match tokio::fs::read_to_string(app.studio_dir.join("index.html")).await {
@@ -41,6 +41,7 @@ pub(crate) async fn asset(State(app): State<Shared>, Path(name): Path<String>) -
     let mime = match name.rsplit_once('.').map(|(_, e)| e) {
         Some("js") => "text/javascript; charset=utf-8",
         Some("css") => "text/css; charset=utf-8",
+        Some("svg") => "image/svg+xml",
         _ => return Err(ApiError::not_found()),
     };
     if !plain || name.starts_with('.') {
