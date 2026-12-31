@@ -2,13 +2,13 @@
 
 **Any book. Your design. The web.**
 
-METABIBLOS turns books you have the right to use into structured, editable, responsive websites. It runs on your own computer, needs no account, and the sites it exports work without a connection.
+METABIBLOS turns books you have the right to use into structured, editable, responsive websites. It runs on your own computer, needs no account, and the sites it exports work without a connection. Turning books into good HTML is the point; the library that keeps them is an extra.
 
 ![The Design screen, with theme controls beside a live preview](docs/images/studio-design.png)
 
 ![The Read screen, showing a textbook page with a diagram](docs/images/studio-read.png)
 
-> **Status:** early and unreleased. Tested on Linux only. See [where we stand and what is left](WORKFLOW.md).
+> **Status:** early and unreleased. Tested on Linux only. See [where we stand and what is left](WORKFLOW.md). Next is a [browser version](docs/BROWSER_VERSION.md) that needs no installation.
 
 ## Run it
 

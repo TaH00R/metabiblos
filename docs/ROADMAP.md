@@ -4,6 +4,8 @@ MVP phases are ordered, not promises of completion in one day. Every release nee
 
 Status: the 0.1 and 0.2 deliverables are implemented and tested on Linux. They are not released. See [STATUS](STATUS.md) for what was checked and what is missing.
 
+**Changed 2026-12-31:** the [browser version](BROWSER_VERSION.md) comes next, ahead of 0.3. It replaces hosted conversion as the way to offer METABIBLOS online, so accounts and collaboration (0.9) are no longer needed for that.
+
 | Release | Deliverable | Exit gate |
 |---|---|---|
 | 0.1 | MDM schema, Markdown/TXT import, persistence, renderer, CLI | Import→validate→export offline; golden tests |
@@ -13,7 +15,7 @@ Status: the 0.1 and 0.2 deliverables are implemented and tested on Linux. They a
 | 0.5 | Library, bookmarks/notes/progress, stronger search | Data migration/recovery and annotation tests |
 | 0.6 | Optional AI, semantic search, knowledge graph | Grounding evaluation, consent, provenance and review |
 | 0.7 | Interactive components (math/charts/quizzes first) | Typed component schema, sandbox and content-review gates |
-| 0.8 | SDK/plugins, desktop/mobile, optional WASM | Compatibility matrix, permission enforcement |
+| 0.8 | SDK/plugins, desktop/mobile | Compatibility matrix, permission enforcement |
 | 0.9 | Hosted accounts, collaboration, revisions/branching | Tenant isolation, merge tests, backup restore |
 | 1.0 | Hardening, performance, releases and docs | Supported-format matrix and measured release report |
 

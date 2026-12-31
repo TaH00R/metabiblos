@@ -68,5 +68,6 @@ The 19 are encrypted (7), use letters the file does not identify (7), or are unu
 
 ## Next
 
-1. Try real, licensed books and add the failures as fixtures.
-2. Milestone 0.3: OCR, DOCX and HTML import.
+1. Browser version prototype, see [BROWSER_VERSION](BROWSER_VERSION.md).
+2. Try real, licensed books and add the failures as fixtures.
+3. Milestone 0.3: OCR, DOCX and HTML import.

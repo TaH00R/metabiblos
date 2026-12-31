@@ -49,3 +49,8 @@ Diagrams, photos and display formulas are drawn with `hayro` and stored as pictu
 ## 10. License: MIT
 Chosen by the owner on 2026-12-31 over the AGPL-3.0-or-later proposed earlier. Anyone may use, change and sell the code, also in closed products, if they keep the notice. Dependencies are limited to permissive licenses and MPL-2.0, whose terms cover only its own files (see `deny.toml`).
 **Cost:** people who host a changed version need not share their changes.
+
+## 11. Online use runs in the visitor's browser
+Decided with the owner on 2026-12-31; not built yet. The public version will be static files, with conversion and storage in the browser. The alternative, converting on a server, needs accounts, tenant isolation, quotas and custody of other people's books.
+**Cost:** slower imports, tighter memory limits on phones, and books that disappear with the browser's data unless exported.
+**Revisit** if the prototype in [BROWSER_VERSION](../BROWSER_VERSION.md) is too slow or too large.

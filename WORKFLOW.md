@@ -14,6 +14,17 @@ Updated 2026-12-31. Unreleased, version 0.1.0. Start here to see what works, wha
 | Command line | import, validate, inspect, export, convert, themes, serve |
 | Tests | Rust, Studio and browser tests, plus a collection of 1,136 difficult PDFs |
 
+## Next: a version that runs in the browser
+
+METABIBLOS is first of all a book to HTML converter. The library is an add-on. The next milestone is a public website where everything happens in the visitor's browser and books are never uploaded. Not started. Plan and known obstacles: [docs/BROWSER_VERSION.md](docs/BROWSER_VERSION.md).
+
+- [ ] Prototype: one PDF to HTML in WebAssembly, with time, memory and download size measured
+- [ ] Go or no-go, recorded as a decision
+- [ ] Open, convert, read and download, without saving
+- [ ] Design and editing
+- [ ] Saved books, with project download and upload
+- [ ] Publish as static files
+
 ## Open, roughly in order
 
 - [ ] Rest of academic PDF: formulas inside sentences, lettered lists, harder tables ([known gaps](docs/STATUS.md))
@@ -24,12 +35,12 @@ Updated 2026-12-31. Unreleased, version 0.1.0. Start here to see what works, wha
 - [ ] Browse and restore old revisions
 - [ ] List of third-party license texts, needed before offering ready-built downloads
 - [ ] OpenAPI file, fuzzing, disk-full tests
-- [ ] Hosting for more than one person. The server has no accounts and must not be put online; see [the roadmap](docs/ROADMAP.md)
 
 ## How to work on it
 
-1. Read [AGENTS.md](AGENTS.md) and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
-2. Branch from `main`. Run `make check`, `make test` and `make e2e` before opening a pull request.
-3. For PDF changes also run `make broken-pdfs`, and `python3 benchmarks/corpus.py <folder>` on books of your own.
-4. Never commit books you do not have the right to share. Fixtures are self-made or come with a stated source.
-5. Update the lists above in the same change, and record decisions in [docs/adr](docs/adr/README.md).
+1. Set up as described in [README.md](README.md). Do not put the current server online; it has no accounts.
+2. Read [AGENTS.md](AGENTS.md) and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+3. Branch from `main`. Run `make check`, `make test` and `make e2e` before opening a pull request.
+4. For PDF changes also run `make broken-pdfs`, and `python3 benchmarks/corpus.py <folder>` on books of your own.
+5. Never commit books you do not have the right to share. Fixtures are self-made or come with a stated source.
+6. Update the lists above in the same change, and record decisions in [docs/adr](docs/adr/README.md).
