@@ -199,6 +199,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--bin", type=Path, default=ROOT / f"target/release/metabiblos{EXE}", help="build to measure")
     parser.add_argument("--compare", type=Path, help="older build to measure as well")
+    parser.add_argument("--compare-name", default="an older build", help="what to call it in the report")
     parser.add_argument("--books", type=Path, help="folder with books of your own")
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--quick", action="store_true", help="small books, one run")
@@ -246,6 +247,7 @@ def main():
         "Written by `python3 benchmarks/run.py`. Do not edit by hand: run it again.", "",
         table(["Measured", ""], [
             ["Date", datetime.date.today().isoformat()], ["Version", version()],
+            *([["Before", args.compare_name]] if args.compare else []),
             ["System", f"{platform.system()} {platform.release()}, {platform.machine()}"],
             ["Processor", f"{processor()}, {os.cpu_count()} CPUs"],
             ["Method", f"Median of {runs} run(s) of `metabiblos convert`, including program start and writing the file"]]), "",
