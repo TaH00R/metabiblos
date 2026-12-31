@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type PreviewStyle } from "./api.ts";
-import { usePictures } from "./pictures.ts";
+import { api, type Preview, type PreviewStyle } from "./api.ts";
+import { useBookPage } from "./pictures.tsx";
 import type { Theme } from "./types.ts";
 
 const COLORS: [keyof Theme["colors"], string][] = [
@@ -80,7 +80,7 @@ interface Props {
 export function Design({ id, theme: saved, onChange, save }: Props) {
   const [presets, setPresets] = useState<Theme[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
+  const [view, setView] = useState<Preview | null>(null);
   const [style, setStyle] = useState<PreviewStyle | null>(null);
   const latest = useRef(saved);
   latest.current = saved;
@@ -101,7 +101,7 @@ export function Design({ id, theme: saved, onChange, save }: Props) {
     if (!ready) return;
     let current = true;
     api.preview(id, latest.current).then(
-      (next) => current && setUrl(next),
+      (next) => current && setView(next),
       (e: Error) => current && setError(e.message),
     );
     return () => {
@@ -268,7 +268,7 @@ export function Design({ id, theme: saved, onChange, save }: Props) {
             The preview could not be made. {error}
           </div>
         )}
-        {url ? <Frame book={id} url={url} width={width} style={style} /> : !error && <p role="status">Preparing preview…</p>}
+        {view ? <Frame book={id} view={view} width={width} style={style} /> : !error && <p role="status">Preparing preview…</p>}
       </main>
     </div>
   );
@@ -287,9 +287,9 @@ function Swatch({ theme }: { theme: Theme }) {
 }
 
 /** Shows the page at a true device width, scaled down when the window is narrower. */
-function Frame({ book, url, width, style }: { book: string; url: string; width: number; style: PreviewStyle | null }) {
+function Frame({ book, view, width, style }: { book: string; view: Preview; width: number; style: PreviewStyle | null }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  usePictures(frame, book);
+  useBookPage(frame, book, view);
   // The sandboxed page has no origin to name, and a theme is not a secret.
   const restyle = () => style && frame.current?.contentWindow?.postMessage(style, "*");
   useEffect(() => {
@@ -312,7 +312,7 @@ function Frame({ book, url, width, style }: { book: string; url: string; width: 
         ref={frame}
         onLoad={restyle}
         title="Book preview"
-        src={url}
+        src={view.url}
         sandbox="allow-scripts"
         style={{ width, height: room.height / scale, transform: `scale(${scale})`, left: Math.max(0, (room.width - width * scale) / 2) }}
       />

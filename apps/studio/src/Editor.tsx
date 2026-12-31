@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, memo, useCallback, useEffect, useState } from "react";
-import { api } from "./api.ts";
+import { Picture } from "./pictures.tsx";
 import * as ops from "./edit.ts";
 import { InlineEditor } from "./InlineEditor.tsx";
 import type { Block, BlockContent, Book, Provenance } from "./types.ts";
@@ -380,7 +380,7 @@ function BlockBody({ block, ...context }: { block: Block } & Context): ReactNode
       if (block.assetId)
         return (
           <figure className="formula">
-            <img loading="lazy" src={api.assetUrl(project, block.assetId)} alt={block.alt ?? ""} />
+            <Picture project={project} asset={block.assetId} alt={block.alt ?? ""} />
             <label>
               Text version, for screen readers and search
               <input value={block.alt ?? ""} onChange={(e) => update({ ...block, alt: e.target.value }, "alt")} />
@@ -401,7 +401,7 @@ function BlockBody({ block, ...context }: { block: Block } & Context): ReactNode
     case "figure":
       return (
         <figure>
-          <img loading="lazy" src={api.assetUrl(project, block.assetId)} alt={block.alt} />
+          <Picture project={project} asset={block.assetId} alt={block.alt} />
           <label>
             Description for people who cannot see the image
             <input

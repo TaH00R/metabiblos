@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Builds the website into apps/web/dist: static files for any host. Needs only Python and the Rust toolchain."""
-import json, os, shutil, subprocess, sys
+"""Builds the website into apps/web/dist: static files for any host. Needs Python, the Rust toolchain and Node with the Studio's packages."""
+import hashlib, json, os, shutil, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -52,9 +52,15 @@ def bindgen():
 
 tool = bindgen()
 run("cargo", "build", "--locked", "-p", "metabiblos-web", "--target", TARGET, "--profile", "web")
-if OUT.exists():
-    shutil.rmtree(OUT)
-shutil.copytree(HERE / "site", OUT)
-run(tool, "--target", "web", "--no-typescript", "--remove-name-section", "--remove-producers-section", "--out-dir", OUT / "converter", ROOT / "target" / TARGET / "web/metabiblos_web.wasm")
+made = ROOT / "target/web-converter"
+shutil.rmtree(made, ignore_errors=True)
+run(tool, "--target", "web", "--no-typescript", "--remove-name-section", "--remove-producers-section", "--out-dir", made, ROOT / "target" / TARGET / "web/metabiblos_web.wasm")
+# The name changes with the content, so browsers may keep the files for good.
+digest = hashlib.sha256(b"".join(f.read_bytes() for f in sorted(made.iterdir()))).hexdigest()[:12]
+folder = f"assets/converter-{digest}"
+npx = shutil.which("npx") or sys.exit("Node is needed: https://nodejs.org")
+subprocess.run([npx, "vite", "build", "--mode", "web"], cwd=ROOT / "apps/studio", check=True, env={**os.environ, "VITE_CONVERTER": folder})
+shutil.copytree(HERE / "site", OUT, dirs_exist_ok=True)
+shutil.copytree(made, OUT / folder)
 (OUT / "licenses.txt").write_text(licenses())
 print(f"built {OUT.relative_to(ROOT)}: {sum(f.stat().st_size for f in OUT.rglob('*') if f.is_file()) / 1e6:.1f} MB")

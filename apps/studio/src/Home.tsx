@@ -22,6 +22,8 @@ type Upload =
 const size = (bytes: number) =>
   bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
+const here = api.place === "browser";
+
 export function Home() {
   const [upload, setUpload] = useState<Upload>({ state: "idle" });
   const [dragging, setDragging] = useState(false);
@@ -38,7 +40,7 @@ export function Home() {
   const start = async (file: File) => {
     const controller = new AbortController();
     abort.current = controller;
-    setUpload({ state: "busy", file, phase: "Uploading", progress: 0, job: null });
+    setUpload({ state: "busy", file, phase: here ? "Loading the converter" : "Uploading", progress: 0, job: null });
     try {
       const id = await api.upload(file, controller.signal);
       const job = await api.follow(id, (j: Job) =>
@@ -120,11 +122,12 @@ export function Home() {
                 Convert a book
               </button>
               <p>
-                or drop a file here. EPUB, Markdown, plain text, or PDF with selectable text, up to 50 MB.
+                or drop a file here. EPUB, Markdown, plain text, or PDF with selectable text, up to {api.megabytes} MB.
               </p>
               <p>
-                Check the result, change its look, then download it as a web page. Files stay on this computer, and
-                nothing is kept after METABIBLOS stops. Convert only books you have the right to use.
+                Check the result, change its look, then download it as a web page. Files stay on this computer
+                {here ? ": this page does the work itself and uploads nothing" : ""}, and nothing is kept after{" "}
+                {here ? "you close or reload this tab" : "METABIBLOS stops"}. Convert only books you have the right to use.
               </p>
             </>
           )}
@@ -132,7 +135,7 @@ export function Home() {
         {open.length > 0 && (
           <section aria-labelledby="open-books">
             <h2 id="open-books">Open now</h2>
-            <p className="quiet">These stay open until METABIBLOS stops.</p>
+            <p className="quiet">These stay open until {here ? "you close or reload this tab" : "METABIBLOS stops"}.</p>
             <ul className="open-books">
               {open.map((b) => (
                 <li key={b.id}>
@@ -143,6 +146,14 @@ export function Home() {
           </section>
         )}
       </main>
+      {here && (
+        <footer className="quiet">
+          <a href="https://github.com/TaH00R/metabiblos" rel="noreferrer">
+            Source code
+          </a>{" "}
+          · <a href="licenses.txt">Licenses</a>
+        </footer>
+      )}
     </div>
   );
 }

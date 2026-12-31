@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as edit from "./edit.ts";
 import { fromNode, isSafeHref, toNode } from "./inline.ts";
-import { wanted } from "./pictures.ts";
+import { wanted } from "./pictures.tsx";
 import { readSaved, remember } from "./Read.tsx";
 import type { Block, Book, Inline } from "./types.ts";
 

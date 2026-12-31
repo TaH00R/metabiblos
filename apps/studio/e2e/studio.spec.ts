@@ -34,7 +34,7 @@ test("convert, edit, undo, reload and download", async ({ page, studio, tmp }) =
   await page.keyboard.press("Control+s");
   await expect(page.getByText("Up to date")).toBeVisible();
 
-  await page.reload();
+  await studio.reopen();
   await expect(page.getByLabel("Chapter title")).toHaveValue("The Old Harbour");
   await expect(page.getByRole("textbox", { name: "Paragraph text" }).first()).toContainText("Long ago,");
 
@@ -103,10 +103,10 @@ test("theme changes preview live and are kept; unreadable colors are refused", a
   await expectAccessible(page);
 
   // The preview lives in its own origin and cannot reach the Studio.
-  const frame = page.frames().find((f) => f.url().includes("/previews/"));
+  const frame = page.frames().find((f) => /\/previews\/|\/reader\//.test(f.url()));
   expect(await frame?.evaluate(() => origin)).toBe("null");
 
-  await page.reload();
+  await studio.reopen();
   await expect(page.getByRole("button", { name: "Midnight", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel(/Text size: 22/)).toBeVisible();
 });
@@ -116,7 +116,7 @@ test("the preview keeps its size and place while the theme changes", async ({ pa
   await importBook(page, "sample.md");
   await page.getByRole("link", { name: "Design" }).click();
   await expect(page.frameLocator("iframe").locator("h1").first()).toBeVisible();
-  const frame = page.frames().find((f) => f.url().includes("/previews/"));
+  const frame = page.frames().find((f) => /\/previews\/|\/reader\//.test(f.url()));
   if (!frame) throw new Error("no preview frame");
   let reloads = 0;
   page.on("framenavigated", () => reloads++);
@@ -177,7 +177,7 @@ test("read in the Studio: chapters, pictures and place are kept", async ({ page,
   await expectAccessible(page);
   await page.getByRole("link", { name: "Light and Sound" }).click();
   await page.getByRole("link", { name: "Read", exact: true }).click();
-  await page.reload();
+  await studio.reopen();
   await expect(book.locator("body")).toHaveClass(/paged/);
   expect(await shown()).toBe(title);
   expect(await book.locator("html").evaluate((h) => h.style.getPropertyValue("--zoom"))).toBe("1.1");
@@ -203,7 +203,7 @@ test("chapters can be split, joined and grouped into parts", async ({ page, stud
 });
 
 test("a second window cannot silently overwrite the first", async ({ page, studio, context }) => {
-  expect(studio.url).toBeTruthy();
+  test.skip(studio.web, "every tab of the website has books of its own");
   await importBook(page, "sample.md");
   const other = await context.newPage();
   await other.goto(page.url());
@@ -231,7 +231,7 @@ test("refused edits say why, and deletes repair links", async ({ page, studio })
   await expect(page.getByText("the tide tables")).toBeVisible();
 });
 
-test("nothing is kept after the server stops", async ({ page, studio }) => {
+test("nothing is kept after the server stops or the tab reloads", async ({ page, studio }) => {
   await importBook(page, "sample.txt");
   const book = new URL(page.url()).hash;
   await studio.restart();
@@ -261,7 +261,8 @@ test("keyboard only: open, edit, choose a theme, download", async ({ page, studi
   await expect(page.getByText("Up to date")).toBeVisible();
   // Leaving the text editor with Tab must work, or it would be a keyboard trap.
   await tabTo(/^Add paragraph at end$/);
-  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  // Back to the top. Firefox does not start over after the last control.
+  await page.getByRole("link", { name: "New book" }).focus();
   await tabTo(/^Design$/);
   await page.keyboard.press("Enter");
   await tabTo(/^Sepia$/);
@@ -287,7 +288,7 @@ test("screens are accessible and fit at 360, 768 and 1440", async ({ page, studi
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     for (const tab of ["read", "edit", "design", "export"]) {
-      await page.goto(`${base}/${tab}`);
+      await page.evaluate((to) => void (location.href = to), `${base}/${tab}`);
       await expect(page.getByRole("link", { name: "New book" })).toBeVisible();
       if (tab === "design" || tab === "read") await expect(page.locator("iframe")).toBeVisible();
       expect(await noSidewaysScroll(page), `${tab} at ${width}`).toBe(true);
@@ -295,7 +296,7 @@ test("screens are accessible and fit at 360, 768 and 1440", async ({ page, studi
     }
   }
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto(`${base}/edit`);
+  await page.evaluate((to) => void (location.href = to), `${base}/edit`);
   await page.getByRole("button", { name: "Chapters" }).click();
   await page.getByRole("button", { name: "The Tide" }).click();
   await expect(page.getByLabel("Chapter title")).toHaveValue("The Tide");

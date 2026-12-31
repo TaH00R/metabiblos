@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type PreviewStyle } from "./api.ts";
-import { usePictures } from "./pictures.ts";
+import { api, type Preview, type PreviewStyle } from "./api.ts";
+import { useBookPage } from "./pictures.tsx";
 import type { Theme } from "./types.ts";
 
 /** What a reader chose last time, per book. The sandboxed page cannot store anything itself. */
@@ -41,14 +41,14 @@ function load(id: string): Saved {
 
 /** The finished book, as readers of an export see it. */
 export function Read({ id, theme, save }: { id: string; theme: Theme; save: () => Promise<boolean> }) {
-  const [url, setUrl] = useState<string | null>(null);
+  const [view, setView] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [style, setStyle] = useState<PreviewStyle | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLElement>(null);
   const first = useRef(theme);
-  usePictures(frame, id);
+  useBookPage(frame, id, view);
 
   useEffect(() => {
     let current = true;
@@ -59,7 +59,7 @@ export function Read({ id, theme, save }: { id: string; theme: Theme; save: () =
         return api.preview(id, first.current);
       })
       .then(
-        (next) => current && setUrl(next),
+        (next) => current && setView(next),
         (e: Error) => current && setError(e.message),
       );
     return () => {
@@ -113,9 +113,9 @@ export function Read({ id, theme, save }: { id: string; theme: Theme; save: () =
           The book could not be opened for reading. {error}
         </div>
       )}
-      {url ? (
+      {view ? (
         <>
-          <iframe ref={frame} title="Book" src={url} sandbox="allow-scripts" />
+          <iframe ref={frame} title="Book" src={view.url} sandbox="allow-scripts" />
           {document.fullscreenEnabled && (
             <button
               type="button"

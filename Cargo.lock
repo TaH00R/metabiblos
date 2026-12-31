@@ -1101,6 +1101,7 @@ dependencies = [
  "metabiblos-model",
  "metabiblos-parsers",
  "metabiblos-renderer",
+ "serde",
  "serde_json",
  "time",
  "uuid",

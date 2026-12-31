@@ -17,13 +17,14 @@ Updated 2026-12-31. Unreleased, version 0.1.0. Start here to see what works, wha
 
 ## Next: finish the browser version
 
-A website where everything happens in the visitor's browser and books are never uploaded. It is live at <https://tah00r.github.io/metabiblos/> and tested in Chromium, Firefox and Brave. Details and numbers: [docs/BROWSER_VERSION.md](docs/BROWSER_VERSION.md).
+A website where everything happens in the visitor's browser and books are never uploaded. A simple first version is live at <https://tah00r.github.io/metabiblos/>. The full Studio runs in the browser too, tested in Chromium, Firefox and Brave, and is published next. Details and numbers: [docs/BROWSER_VERSION.md](docs/BROWSER_VERSION.md).
 
 - [x] Prototype, measured, and a decision to go on
 - [x] Open, convert, read and download, without saving
 - [x] Publish as static files (updated by running the workflow "Publish website")
 - [ ] Try it on phones and in Safari
-- [ ] Design and editing in the browser
+- [x] The full Studio in the browser: editing, chapters, themes (built, not published yet)
+- [ ] Publish it on Cloudflare Pages and turn the GitHub page off
 
 ## Open, roughly in order
 

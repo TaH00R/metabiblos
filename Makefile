@@ -31,7 +31,7 @@ e2e: build web
 e2e-studio:
 	$(PW) studio.spec.ts --project=chromium --output test-results/studio
 e2e-web:
-	$(PW) web.spec.ts --output test-results/web
+	$(PW) --project=web-chromium --project=web-firefox --output test-results/web
 e2e-chromium:
 	$(PW) export.spec.ts --project=chromium --output test-results/chromium
 e2e-firefox:

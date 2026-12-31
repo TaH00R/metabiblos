@@ -11,7 +11,7 @@ use crate::{App, Shared, error::ApiError};
 /// preflight, which this server never grants.
 pub(crate) const CSRF_HEADER: &str = "x-metabiblos";
 
-pub(crate) const STUDIO_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; \
+pub(crate) const STUDIO_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; \
 connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 impl App {

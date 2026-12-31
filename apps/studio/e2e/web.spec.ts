@@ -1,116 +1,58 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { createServer } from "node:http";
-import { extname, join, resolve } from "node:path";
-import { AxeBuilder } from "@axe-core/playwright";
-import { test as base, expect, type Page } from "@playwright/test";
-import { BIN, fixture } from "./server.ts";
+import { readFileSync } from "node:fs";
+import { BIN, expect, fixture, importBook, test } from "./server.ts";
 
-const DIST = resolve(import.meta.dirname, "../../web/dist");
-const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".txt": "text/plain" };
+// What only the website does. `studio.spec.ts` runs against it as well.
 
-/** The built website on a plain file server, in a folder as on GitHub Pages. Collects what the page asks for. */
-const test = base.extend<{ asked: string[] }>({
-  asked: async ({ page }, use) => {
-    const server = createServer((request, response) => {
-      const name = (request.url ?? "").replace(/^\/books\//, "").replace(/\?.*/, "") || "index.html";
-      const file = join(DIST, name);
-      if (request.method !== "GET" || !file.startsWith(DIST) || !existsSync(file)) return void response.writeHead(404).end();
-      response.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" }).end(readFileSync(file));
-    });
-    await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
-    const address = server.address();
-    if (!address || typeof address === "string") throw new Error("no port");
-    const home = `http://127.0.0.1:${address.port}/books/`;
-    const asked: string[] = [];
-    page.on("request", (r) => {
-      if (/^(blob|data):/.test(r.url())) return;
-      asked.push(r.method() === "GET" && r.url().startsWith(home) && !r.postData() ? r.url().slice(home.length) : `FOREIGN ${r.method()} ${r.url()}`);
-    });
-    const problems: string[] = [];
-    page.on("pageerror", (e) => problems.push(e.message));
-    page.on("console", (m) => {
-      if (/Content.Security.Policy/i.test(m.text())) problems.push(m.text());
-    });
-    await page.goto(home);
-    await use(asked);
-    expect(problems).toEqual([]);
-    // Books never leave the computer: only the site's own files are ever requested.
-    const own = ["", "style.css", "app.js", "worker.js", "converter/metabiblos_web.js", "converter/metabiblos_web_bg.wasm", "reader.html"];
-    expect(asked.filter((a) => !own.includes(a))).toEqual([]);
-    server.close();
-  },
-});
-
-const open = async (page: Page, name: string) => {
-  await page.getByLabel("Choose a book").setInputFiles(fixture(name));
-  await expect(page.getByRole("button", { name: "Download page" })).toBeVisible({ timeout: 20_000 });
-};
-
-const accessible = async (page: Page) => {
-  const { violations } = await new AxeBuilder({ page }).exclude("iframe").analyze();
-  expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-};
-
-test("a book is converted, read and downloaded without leaving the computer", async ({ page, asked }) => {
-  expect(asked.length).toBeGreaterThan(0);
-  await accessible(page);
-  // The converter is only loaded when a book is opened.
-  expect(asked.some((a) => a.endsWith(".wasm"))).toBe(false);
-  await open(page, "academic.pdf");
-  await expect(page.getByRole("heading", { name: "Light and Sound" })).toBeVisible();
-  const book = page.frameLocator("#reader");
-  const picture = book.locator("figure img").first();
-  await picture.scrollIntoViewIfNeeded();
-  await expect.poll(() => picture.evaluate((i: HTMLImageElement) => (i.src.startsWith("blob:") ? i.naturalWidth : 0))).toBeGreaterThan(50);
-  const color = () => book.locator("body").evaluate((b) => getComputedStyle(b).backgroundColor);
-  const before = await color();
-  await page.getByLabel("Theme").selectOption("slate");
-  await expect.poll(color).not.toBe(before);
-  await accessible(page);
-  await page.setViewportSize({ width: 360, height: 740 });
-  await accessible(page);
-
-  for (const [button, name, start] of [["Download page", "light-and-sound.html", "<!DOCTYPE html>"], ["Download site (ZIP)", "light-and-sound.zip", "PK"]] as const) {
-    const waiting = page.waitForEvent("download");
-    await page.getByRole("button", { name: button }).click();
-    const download = await waiting;
-    expect(download.suggestedFilename()).toBe(name);
-    expect(readFileSync(await download.path(), "latin1").startsWith(start)).toBe(true);
+test("the converter is loaded with the first book, and a crash or cancel does no harm", async ({ page, studio }) => {
+  expect(studio.web).toBe(true);
+  const loaded = () => page.evaluate(() => performance.getEntriesByType("resource").some((r) => r.name.endsWith(".wasm")));
+  await expect(page.getByText("uploads nothing", { exact: false })).toBeVisible();
+  expect(await loaded()).toBe(false);
+  for (const [name, says] of [["bad-encrypted.pdf", /password|encrypt|protect/i], ["bad-drm.epub", /protect|DRM/i], ["bad-truncated.epub", /./]] as const) {
+    await page.getByLabel("Book file").setInputFiles(fixture(name));
+    await expect(page.getByRole("alert")).toContainText(says);
+    await expect(page.getByRole("alert")).toContainText(name);
   }
-  await page.getByRole("button", { name: "New book" }).click();
-  await expect(page.getByLabel("Choose a book")).toBeFocused();
+  expect(await loaded()).toBe(true);
+  await importBook(page, "sample.txt");
+  const licenses = await page.request.get(`${studio.url}licenses.txt`);
+  expect(await licenses.text()).toContain("hayro");
 });
 
-test("the book cannot reach the page around it", async ({ page, asked }) => {
-  expect(asked.length).toBeGreaterThan(0);
-  await open(page, "hostile.epub");
-  const frame = page.frames().find((f) => f.url().endsWith("reader.html"));
-  if (!frame) throw new Error("no book frame");
-  await expect(frame.locator(".chapter").first()).toBeAttached();
-  const reach = await frame.evaluate(() => {
-    try {
-      return String(parent.document.title);
-    } catch {
-      return "blocked";
-    }
-  });
-  expect(reach).toBe("blocked");
-  expect(await page.evaluate(() => "pwned" in window)).toBe(false);
+test("canceling a conversion returns to the start", async ({ page, studio }) => {
+  expect(studio.web).toBe(true);
+  // Long enough to be caught in the middle.
+  const text = `# Book\n\n${"A line of *text* with [a link](https://example.org/).\n\n".repeat(400_000)}`;
+  await page.getByLabel("Book file").setInputFiles({ name: "long.md", mimeType: "text/markdown", buffer: Buffer.from(text) });
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("button", { name: "Convert a book" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await importBook(page, "sample.txt");
 });
 
-test("files that cannot be converted say why, and another can follow", async ({ page, asked }) => {
-  expect(asked.length).toBeGreaterThan(0);
-  for (const [name, says] of [["bad-encrypted.pdf", /password|encrypt|protect/i], ["scan-only.pdf", /scan/i], ["bad-drm.epub", /protect|DRM/i]] as const) {
-    await page.getByLabel("Choose a book").setInputFiles(fixture(name));
-    await expect(page.getByRole("alert")).toHaveText(says, { timeout: 20_000 });
-  }
-  await open(page, "sample.txt");
+test("leaving asks first when there are changes that were not downloaded", async ({ page, studio }) => {
+  expect(studio.web).toBe(true);
+  let asked = 0;
+  page.on("dialog", () => asked++);
+  await importBook(page, "sample.txt");
+  await page.reload();
+  expect(asked).toBe(0);
+  await page.getByRole("link", { name: "Convert a book" }).click();
+  await importBook(page, "sample.txt");
+  await page.getByLabel("Chapter title").fill("Changed");
+  await expect(page.getByText("Up to date")).toBeVisible();
+  await page.getByRole("link", { name: "Download", exact: true }).click();
+  await page.getByRole("button", { name: "Prepare download" }).click();
+  await expect(page.getByRole("link", { name: /^Download .*html/ })).toBeVisible();
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Chapter title").fill("Changed again");
+  await expect(page.getByText("Up to date")).toBeVisible();
+  await page.reload();
+  expect(asked).toBe(1);
 });
 
-test("the browser gives the same document as the command line", async ({ page, asked }, info) => {
-  expect(asked.length).toBeGreaterThan(0);
+test("the browser gives the same document as the command line", async ({ page, studio }, info) => {
   // Picture bytes may differ in the last bit of a color, so their hashes and sizes are left out.
   const plain = (text: string) => {
     const ids = new Map<string, string>();
@@ -120,20 +62,17 @@ test("the browser gives the same document as the command line", async ({ page, a
       .replace(/[0-9a-f]{64}/g, "hash")
       .replace(/"size":\d+/g, '"size":0');
   };
+  await importBook(page, "sample.txt");
+  const wasm = await page.evaluate(() => performance.getEntriesByType("resource").find((r) => r.name.endsWith(".wasm"))?.name ?? "");
+  expect(wasm.startsWith(studio.url)).toBe(true);
   for (const name of ["academic.pdf", "textbook.pdf", "columns.pdf", "sample.epub", "sample.txt"]) {
-    const bytes = [...readFileSync(fixture(name))];
     const here = await page.evaluate(
-      ([bytes, name]) =>
-        new Promise<string>((ok, fail) => {
-          const worker = new Worker("worker.js", { type: "module" });
-          worker.onmessage = ({ data }: MessageEvent<{ id?: number; value?: unknown; error?: { message: string } }>) => {
-            if (data.error) fail(new Error(data.error.message));
-            else if (data.id === 1) worker.postMessage({ id: 2, ask: "document" });
-            else if (data.id === 2) ok(data.value as string);
-          };
-          worker.postMessage({ id: 1, ask: "convert", name, file: new File([new Uint8Array(bytes)], name) });
-        }),
-      [bytes, name] as const,
+      async ([bytes, name, wasm]) => {
+        const c = await import(wasm.replace("_bg.wasm", ".js"));
+        await c.default({ module_or_path: wasm });
+        return new c.Converted(new Uint8Array(bytes), name, () => undefined).document() as string;
+      },
+      [[...readFileSync(fixture(name))], name, wasm] as const,
     );
     const project = info.outputPath(`${name}.mbb`);
     execFileSync(BIN, ["import", "--project", project, fixture(name)], { stdio: "ignore" });
