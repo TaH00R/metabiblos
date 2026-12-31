@@ -116,7 +116,12 @@ test("hostile book runs nothing", async ({ page, tmp }) => {
       if (!/^(file|data):/.test(r.url())) outside.push(r.url());
     });
     await page.goto(pathToFileURL(convert(tmp, "hostile.epub", format)).href);
-    if (format === "site") await page.getByRole("link", { name: /Start/ }).click();
+    if (format === "site") {
+      const cover = page.url();
+      await page.getByRole("link", { name: /Start/ }).click();
+      // Keys pressed before the chapter has loaded would go to the page being left.
+      await page.waitForURL((url) => url.href !== cover);
+    }
     await search(page, "safe");
     await expect(page.locator("#results a")).toHaveCount(1);
     expect(await page.evaluate(() => (window as { pwned?: number }).pwned)).toBeUndefined();
