@@ -220,6 +220,33 @@ fn title_page(book: &Book) -> String {
 
 /// The whole book in one file that opens from disk with networking off.
 pub fn single_html(book: &Book, theme: &Theme, read: &AssetReader) -> Result<String, RenderError> {
+    single(book, theme, read, false)
+}
+
+/// Like `single_html`, but the page that frames it may replace the theme without a reload.
+pub fn preview_html(book: &Book, theme: &Theme, read: &AssetReader) -> Result<String, RenderError> {
+    single(book, theme, read, true)
+}
+
+/// Stylesheet and body class that `preview_html` accepts as a new theme.
+pub fn preview_style(theme: &Theme) -> Result<(String, String), RenderError> {
+    theme.validate()?;
+    Ok((theme.css_variables() + READER_CSS, theme.body_class()))
+}
+
+/// Applies a theme sent by the framing page and keeps the reader's place.
+const PREVIEW_JS: &str = r#"addEventListener("message", function (e) {
+  if (e.source !== parent || !e.data || typeof e.data.css !== "string") return;
+  var at = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+  var top = at && at.getBoundingClientRect().top;
+  document.querySelector("style").textContent = e.data.css;
+  var open = document.body.classList.contains("toc-open");
+  document.body.className = e.data.bodyClass;
+  document.body.classList.toggle("toc-open", open);
+  if (scrollY > 0 && at) scrollBy({ top: at.getBoundingClientRect().top - top, behavior: "instant" });
+});"#;
+
+fn single(book: &Book, theme: &Theme, read: &AssetReader, preview: bool) -> Result<String, RenderError> {
     theme.validate()?;
     let used = used_assets(book);
     let mut data = HashMap::new();
@@ -240,19 +267,25 @@ pub fn single_html(book: &Book, theme: &Theme, read: &AssetReader) -> Result<Str
         writer.chapter(chapter);
     }
     let css = theme.css_variables() + READER_CSS;
+    let mut scripts = csp_hash(READER_JS);
+    let mut tail = format!("<script>{READER_JS}</script>\n");
+    let mut styles = csp_hash(&css);
+    if preview {
+        let _ = write!(scripts, " {}", csp_hash(PREVIEW_JS));
+        let _ = writeln!(tail, "<script>{PREVIEW_JS}</script>");
+        styles = "'unsafe-inline'".into();
+    }
     let html = page(
         book,
         &Page {
             title: book.metadata.title.clone(),
             policy: format!(
-                "default-src 'none'; img-src data:; style-src {}; script-src {}; base-uri 'none'; form-action 'none'",
-                csp_hash(&css),
-                csp_hash(READER_JS)
+                "default-src 'none'; img-src data:; style-src {styles}; script-src {scripts}; base-uri 'none'; form-action 'none'"
             ),
             head: format!("<style>{css}</style>\n"),
             toc: toc(book, &|_| String::new(), None, None),
             main: writer.out,
-            tail: format!("<script>{READER_JS}</script>\n"),
+            tail,
             body_class: &theme.body_class(),
         },
     );

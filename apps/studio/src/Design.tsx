@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "./api.ts";
+import { api, type PreviewStyle } from "./api.ts";
 import type { Theme } from "./types.ts";
 
 const COLORS: [keyof Theme["colors"], string][] = [
@@ -57,6 +57,9 @@ export function Design({ id, theme: saved, onChange, save }: Props) {
   const [presets, setPresets] = useState<Theme[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [url, setUrl] = useState<string | null>(null);
+  const [style, setStyle] = useState<PreviewStyle | null>(null);
+  const latest = useRef(saved);
+  latest.current = saved;
   const [width, setWidth] = useState(() => (innerWidth < 832 ? 360 : 1440));
   const [ready, setReady] = useState(false);
   // An unreadable choice stays a draft here until it is fixed, so it is never saved.
@@ -72,18 +75,31 @@ export function Design({ id, theme: saved, onChange, save }: Props) {
 
   useEffect(() => {
     if (!ready) return;
+    let current = true;
+    api.preview(id, latest.current).then(
+      (next) => current && setUrl(next),
+      (e: Error) => current && setError(e.message),
+    );
+    return () => {
+      current = false;
+    };
+  }, [id, ready]);
+
+  // Later theme changes restyle the open page, which keeps its place and does not flash.
+  useEffect(() => {
+    if (!ready) return;
     const abort = new AbortController();
     const timer = setTimeout(() => {
-      api.preview(id, saved, abort.signal).then(
+      api.previewStyle(id, saved, abort.signal).then(
         (next) => {
-          setUrl(next);
+          setStyle(next);
           setError(null);
         },
         (e: Error) => {
           if (!abort.signal.aborted) setError(e.message);
         },
       );
-    }, 250);
+    }, 60);
     return () => {
       clearTimeout(timer);
       abort.abort();
@@ -193,7 +209,7 @@ export function Design({ id, theme: saved, onChange, save }: Props) {
             The preview could not be made. {error}
           </div>
         )}
-        {url ? <Frame url={url} width={width} /> : !error && <p role="status">Preparing preview…</p>}
+        {url ? <Frame url={url} width={width} style={style} /> : !error && <p role="status">Preparing preview…</p>}
       </main>
     </div>
   );
@@ -212,7 +228,13 @@ function Swatch({ theme }: { theme: Theme }) {
 }
 
 /** Shows the page at a true device width, scaled down when the window is narrower. */
-function Frame({ url, width }: { url: string; width: number }) {
+function Frame({ url, width, style }: { url: string; width: number; style: PreviewStyle | null }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  // The sandboxed page has no origin to name, and a theme is not a secret.
+  const restyle = () => style && frame.current?.contentWindow?.postMessage(style, "*");
+  useEffect(() => {
+    restyle();
+  });
   const box = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState({ width: 0, height: 0 });
   useEffect(() => {
@@ -227,10 +249,12 @@ function Frame({ url, width }: { url: string; width: number }) {
   return (
     <div className="frame" ref={box}>
       <iframe
+        ref={frame}
+        onLoad={restyle}
         title="Book preview"
         src={url}
         sandbox="allow-scripts"
-        style={{ width, height: room.height / scale, transform: `scale(${scale})`, marginLeft: Math.max(0, (room.width - width * scale) / 2) }}
+        style={{ width, height: room.height / scale, transform: `scale(${scale})`, left: Math.max(0, (room.width - width * scale) / 2) }}
       />
     </div>
   );

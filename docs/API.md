@@ -43,3 +43,4 @@ Everything in the table is implemented in `apps/server`, plus `GET /api/v1/previ
 - **Exports** are kept until the server restarts, the project is deleted, or 20 newer exports exist. Downloads are always `application/octet-stream` attachments.
 - **`GET /projects`** takes `limit` (1-200, default 50) and `offset`.
 - An OpenAPI file is not generated yet. The contract is covered by `apps/cli/tests/http.rs`.
+- **Preview** takes an optional `theme`. With `styleOnly: true` it returns `css` and `bodyClass` instead of a URL; the Studio posts these to the open preview so it changes without a reload.

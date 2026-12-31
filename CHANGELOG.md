@@ -18,5 +18,9 @@ Follows Keep a Changelog-style sections; dates are used only for releases.
 - The theme preview and exported single-page books no longer freeze on long books: chapters off screen are not laid out until needed.
 - `make dev` runs the optimised build; imports of large books are about ten times faster.
 
+### Fixed
+- The theme preview no longer resizes itself endlessly when its pane is narrower than the chosen page size.
+- Theme changes update the open preview in place instead of reloading it, so it keeps its place and does not flash.
+
 ### Known limitations
 See [docs/STATUS.md](docs/STATUS.md).

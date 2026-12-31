@@ -9,7 +9,7 @@ use axum::{
 };
 use metabiblos_model::{Book, new_id};
 use metabiblos_parsers::Limits;
-use metabiblos_renderer::{Format, Theme, single_html, themes};
+use metabiblos_renderer::{Format, Theme, preview_html, preview_style, themes};
 use metabiblos_storage::Project;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::json;
@@ -289,16 +289,23 @@ async fn asset(State(app): State<Shared>, Path((id, asset)): Path<(String, Strin
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct PreviewBody {
     theme: Option<Theme>,
+    /// Return only the stylesheet, for a preview that is already open.
+    #[serde(default)]
+    style_only: bool,
 }
 
 async fn create_preview(State(app): State<Shared>, Path(id): Path<String>, bytes: Bytes) -> ApiResult {
     let options: PreviewBody = body(&bytes)?;
+    if let (true, Some(theme)) = (options.style_only, &options.theme) {
+        let (css, body_class) = preview_style(theme)?;
+        return Ok(Json(json!({"css": css, "bodyClass": body_class})).into_response());
+    }
     let (preview, revision) = blocking(move || {
         let project = app.library.project(&id)?;
         let current = project.current()?;
         let book = project.document(&current)?;
         let theme = options.theme.as_ref().unwrap_or(&current.theme);
-        let html = single_html(&book, theme, &|a| project.read_asset(a))?;
+        let html = preview_html(&book, theme, &|a| project.read_asset(a))?;
         let key = new_id();
         let mut previews = lock(&app.previews);
         previews.push_back((key.clone(), html));

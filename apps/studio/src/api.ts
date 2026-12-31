@@ -42,6 +42,11 @@ const send = (method: string, path: string, body: unknown, revision?: string, si
     ...(signal ? { signal } : {}),
   });
 
+export interface PreviewStyle {
+  css: string;
+  bodyClass: string;
+}
+
 export const api = {
   async projects(): Promise<ProjectSummary[]> {
     const all: ProjectSummary[] = [];
@@ -67,9 +72,14 @@ export const api = {
   },
   remove: (id: string) => request("DELETE", `/projects/${id}`),
   themes: async () => (await get<{ themes: Theme[] }>("/themes")).themes,
-  async preview(id: string, theme: Theme, signal: AbortSignal): Promise<string> {
-    const response = await send("POST", `/projects/${id}/preview`, { theme }, undefined, signal);
+  async preview(id: string, theme: Theme): Promise<string> {
+    const response = await send("POST", `/projects/${id}/preview`, { theme });
     return ((await response.json()) as { url: string }).url;
+  },
+  /** The theme alone, for a preview that is already open. */
+  async previewStyle(id: string, theme: Theme, signal: AbortSignal): Promise<PreviewStyle> {
+    const response = await send("POST", `/projects/${id}/preview`, { theme, styleOnly: true }, undefined, signal);
+    return (await response.json()) as PreviewStyle;
   },
   async upload(file: File, signal: AbortSignal): Promise<string> {
     const form = new FormData();

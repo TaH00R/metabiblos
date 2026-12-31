@@ -109,6 +109,34 @@ test("theme changes preview live and are saved; unreadable colors are refused", 
   await expect(page.getByLabel(/Text size: 22/)).toBeVisible();
 });
 
+test("the preview keeps its size and place while the theme changes", async ({ page, studio }) => {
+  expect(studio.url).toBeTruthy();
+  await importBook(page, "sample.md");
+  await page.getByRole("link", { name: "Design" }).click();
+  await expect(page.frameLocator("iframe").locator("h1").first()).toBeVisible();
+  const frame = page.frames().find((f) => f.url().includes("/previews/"));
+  if (!frame) throw new Error("no preview frame");
+  let reloads = 0;
+  page.on("framenavigated", () => reloads++);
+
+  // The page is wider than its pane here, so it is scaled. Its height must not feed back into the pane.
+  const heights = new Set<number>();
+  for (let i = 0; i < 12; i++) {
+    heights.add(await frame.evaluate(() => innerHeight));
+    await page.waitForTimeout(50);
+  }
+  expect([...heights]).toHaveLength(1);
+  expect([...heights][0]).toBeLessThan(2000);
+
+  await frame.evaluate(() => scrollTo({ top: 500, behavior: "instant" }));
+  const before = await frame.evaluate(() => scrollY);
+  expect(before).toBeGreaterThan(100);
+  await page.getByRole("button", { name: "Midnight" }).click();
+  await expect.poll(() => frame.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(16, 20, 31)");
+  expect(await frame.evaluate(() => scrollY)).toBeGreaterThan(100);
+  expect(reloads).toBe(0);
+});
+
 test("a second window cannot silently overwrite the first", async ({ page, studio, context }) => {
   expect(studio.url).toBeTruthy();
   await importBook(page, "sample.md");
