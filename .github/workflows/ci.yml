@@ -20,6 +20,23 @@ jobs:
         working-directory: apps/studio
       - run: make check
       - run: make test
+      - run: python3 benchmarks/run.py --quick --bin target/debug/metabiblos --out -
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/studio/package-lock.json
+      - run: rustup show
+      - run: npm ci
+        working-directory: apps/studio
+      - run: cargo test --workspace
+      - run: python benchmarks/run.py --quick --bin target/debug/metabiblos.exe --out -
+      - run: npm run test
+        working-directory: apps/studio
   e2e:
     runs-on: ubuntu-latest
     steps:

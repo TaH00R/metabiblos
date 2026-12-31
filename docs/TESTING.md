@@ -3,13 +3,13 @@
 ## Test layers
 - Rust unit: schema invariants, parser adapters, normalization, IDs, escaping, paths, themes, search and revision logic.
 - Golden fixtures: expected semantic JSON and rendered DOM; normalize only volatile IDs/timestamps, never normalize away missing content.
-- Integration: import→persist→reload→edit→export for each supported format; CLI and HTTP parity.
+- Integration: import→edit→export for each supported format; CLI and HTTP parity.
 - Contract: JSON Schema/OpenAPI consistency, job state transitions, revision conflicts, error mapping.
-- UI unit/integration: import feedback, tree navigation, editing, theme controls, save errors, export.
+- UI unit/integration: import feedback, tree navigation, editing, theme controls, refused edits, download.
 - Playwright E2E: start actual server, upload authorized fixture, edit, choose theme, export, open offline HTML/ZIP, search and keyboard navigation.
 - Accessibility: automated axe plus manual keyboard/screen reader, zoom/reflow and contrast checks.
 - Security: adversarial inputs from SECURITY_PRIVACY; fuzz parser boundaries and MDM deserialization with resource constraints.
-- Recovery: interrupted import/export, restart while job active, disk full, stale revision, corrupt project, partial writes, cancellation.
+- Recovery: interrupted import/export, restart while job active, disk full, stale revision, damaged project folder, leftover temporary files, cancellation.
 - Cross-platform: Linux first; Windows/macOS smoke before claiming support. Test browser engines and offline file://.
 
 ## Quality metrics

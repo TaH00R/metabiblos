@@ -12,7 +12,12 @@ workspace = true
 [dependencies]
 metabiblos-model.workspace = true
 metabiblos-parsers.workspace = true
-rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

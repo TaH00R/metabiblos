@@ -8,9 +8,9 @@ use std::{
 };
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use metabiblos_core::{FailureKind, ImportOptions, WORKER_ARG, import, worker_main};
+use metabiblos_core::{FailureKind, ImportOptions, Pictures, WORKER_ARG, import, worker_main};
 use metabiblos_model::{Book, Severity, new_id, walk_blocks};
-use metabiblos_renderer::{Format, Theme, export, theme, themes};
+use metabiblos_renderer::{AssetReader, Format, Theme, export, theme, themes};
 use metabiblos_storage::{Project, StoreError};
 
 /// Turn books you have the right to use into responsive, offline-ready websites.
@@ -61,9 +61,6 @@ enum Command {
     Serve {
         #[arg(long, default_value = "127.0.0.1:8080")]
         bind: SocketAddr,
-        /// Library location [default: the user data directory]
-        #[arg(long, env = "METABIBLOS_DATA_DIR")]
-        data_dir: Option<PathBuf>,
         /// Built Studio files [default: beside the program, or apps/studio/dist]
         #[arg(long, env = "METABIBLOS_STUDIO_DIR")]
         studio_dir: Option<PathBuf>,
@@ -136,7 +133,7 @@ fn run(command: Command) -> Result<(), Failure> {
             if project.exists() {
                 return Err(Failure(BAD_ARGUMENTS, format!("{} already exists", project.display())));
             }
-            let (_, book) = import_to(&file, &project, &limits)?;
+            let book = import_to(&file, &project, &limits)?;
             println!(
                 "Imported \"{}\" ({} chapters) into {}",
                 book.metadata.title,
@@ -191,9 +188,10 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::Export { project, output } => write_export(&Project::open(&project)?, &output),
         Command::Convert { file, output, limits } => {
             find_theme(&output)?;
-            let temp = tempfile::tempdir().map_err(|e| Failure(PROCESSING, e.to_string()))?;
-            let (project, _) = import_to(&file, &temp.path().join("book.mbb"), &limits)?;
-            write_export(&project, &output)
+            let (temp, book) = convert(&file, &limits)?;
+            let pictures = Pictures::new(temp.path(), &book);
+            let read = pictures.open().map_err(|e| Failure(PROCESSING, e.to_string()))?;
+            write_book(&book, &default_theme()?, &output, &read)
         }
         Command::Themes => {
             for theme in themes() {
@@ -201,7 +199,7 @@ fn run(command: Command) -> Result<(), Failure> {
             }
             Ok(())
         }
-        Command::Serve { bind, data_dir, studio_dir, limits } => serve(bind, data_dir, studio_dir, &limits),
+        Command::Serve { bind, studio_dir, limits } => serve(bind, studio_dir, &limits),
     }
 }
 
@@ -210,7 +208,8 @@ fn options(limits: &LimitArgs) -> Result<ImportOptions, Failure> {
     Ok(ImportOptions { timeout: Duration::from_secs(limits.timeout), ..ImportOptions::new(worker) })
 }
 
-fn import_to(file: &Path, target: &Path, limits: &LimitArgs) -> Result<(Project, Book), Failure> {
+/// Runs the converter. The folder holds the pictures and disappears when dropped.
+fn convert(file: &Path, limits: &LimitArgs) -> Result<(tempfile::TempDir, Book), Failure> {
     if !file.is_file() {
         return Err(Failure(BAD_ARGUMENTS, format!("{} is not a file", file.display())));
     }
@@ -227,9 +226,19 @@ fn import_to(file: &Path, target: &Path, limits: &LimitArgs) -> Result<(Project,
             Failure(code, format!("{} [{}]", e.message, e.code))
         })?;
     print_diagnostics(&book);
-    let paper = theme("paper").ok_or_else(|| Failure(PROCESSING, "missing default theme".into()))?;
-    let project = Project::create(target, &book, temp.path(), file, paper)?;
-    Ok((project, book))
+    Ok((temp, book))
+}
+
+fn import_to(file: &Path, target: &Path, limits: &LimitArgs) -> Result<Book, Failure> {
+    let (temp, book) = convert(file, limits)?;
+    let pictures = Pictures::new(temp.path(), &book);
+    let read = pictures.open().map_err(|e| Failure(PROCESSING, e.to_string()))?;
+    Project::create(target, &book, &read, file, default_theme()?)?;
+    Ok(book)
+}
+
+fn default_theme() -> Result<Theme, Failure> {
+    theme("paper").ok_or_else(|| Failure(PROCESSING, "missing default theme".into()))
 }
 
 fn print_diagnostics(book: &Book) {
@@ -255,16 +264,19 @@ fn find_theme(output: &OutputArgs) -> Result<Option<Theme>, Failure> {
 }
 
 fn write_export(project: &Project, output: &OutputArgs) -> Result<(), Failure> {
-    let chosen = find_theme(output)?;
     let revision = project.current()?;
-    let book = project.document(&revision)?;
+    write_book(&project.document(&revision)?, &revision.theme, output, &|a| project.read_asset(a))
+}
+
+fn write_book(book: &Book, default: &Theme, output: &OutputArgs, read: &AssetReader) -> Result<(), Failure> {
+    let chosen = find_theme(output)?;
     let format = match output.format {
         FormatArg::Html => Format::Html,
         FormatArg::Site => Format::Site,
     };
     let failed = |m: String| Failure(EXPORT, m);
-    let bytes = export(&book, chosen.as_ref().unwrap_or(&revision.theme), format, &|a| project.read_asset(a))
-        .map_err(|e| failed(e.to_string()))?;
+    let bytes =
+        export(book, chosen.as_ref().unwrap_or(default), format, read).map_err(|e| failed(e.to_string()))?;
     let folder = match output.out.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
@@ -285,26 +297,7 @@ fn write_export(project: &Project, output: &OutputArgs) -> Result<(), Failure> {
     Ok(())
 }
 
-fn data_dir() -> Option<PathBuf> {
-    let var = |name| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-    if cfg!(windows) {
-        return var("LOCALAPPDATA").map(|d| d.join("metabiblos"));
-    }
-    if cfg!(target_os = "macos") {
-        return var("HOME").map(|d| d.join("Library/Application Support/metabiblos"));
-    }
-    var("XDG_DATA_HOME").or_else(|| var("HOME").map(|d| d.join(".local/share"))).map(|d| d.join("metabiblos"))
-}
-
-fn serve(
-    bind: SocketAddr,
-    data: Option<PathBuf>,
-    studio: Option<PathBuf>,
-    limits: &LimitArgs,
-) -> Result<(), Failure> {
-    let data_dir = data
-        .or_else(data_dir)
-        .ok_or_else(|| Failure(BAD_ARGUMENTS, "no user data directory found; pass --data-dir".into()))?;
+fn serve(bind: SocketAddr, studio: Option<PathBuf>, limits: &LimitArgs) -> Result<(), Failure> {
     let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("studio")));
     let studio_dir = studio
         .or_else(|| beside.filter(|p| p.join("index.html").is_file()))
@@ -317,7 +310,7 @@ fn serve(
     let token = token.unwrap_or_else(|| format!("{}{}", new_id(), new_id()).replace('-', ""));
     let config = metabiblos_server::Config {
         bind,
-        data_dir,
+        temp_dir: std::env::temp_dir(),
         studio_dir,
         import: options(limits)?,
         token: token.clone(),
@@ -325,7 +318,7 @@ fn serve(
     let runtime = tokio::runtime::Runtime::new().map_err(|e| Failure(PROCESSING, e.to_string()))?;
     let ready = |address| {
         println!(
-            "METABIBLOS Studio is running. Open this private link:\n\n  http://{address}/?key={token}\n\nPress Ctrl+C to stop."
+            "METABIBLOS Studio is running. Open this private link:\n\n  http://{address}/?key={token}\n\nBooks stay open until you press Ctrl+C. Download what you want to keep."
         );
     };
     let result = runtime.block_on(metabiblos_server::serve(config, ready, async {

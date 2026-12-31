@@ -166,7 +166,7 @@ export function Workspace({ id, tab }: { id: string; tab: string }) {
           <strong>This book could not be opened.</strong> {loadError}
         </div>
         <p>
-          <a href="#/">Back to the library</a>
+          <a href="#/">Convert a book</a>
         </p>
       </main>
     );
@@ -181,22 +181,22 @@ export function Workspace({ id, tab }: { id: string; tab: string }) {
     ["read", "Read"],
     ["edit", "Edit"],
     ["design", "Design"],
-    ["export", "Export"],
+    ["export", "Download"],
   ] as const;
   const label = {
-    saved: "All changes saved",
-    dirty: "Unsaved changes",
-    saving: "Saving…",
-    blocked: "Not saved",
-    failed: "Not saved",
-    conflict: "Not saved",
+    saved: "Up to date",
+    dirty: "Updating…",
+    saving: "Updating…",
+    blocked: "Not applied",
+    failed: "Not applied",
+    conflict: "Not applied",
   }[status.kind];
 
   return (
     <div className="workspace">
       <header className="topbar">
         <a href="#/" className="home">
-          Library
+          New book
         </a>
         <h1>{book.metadata.title || "Untitled"}</h1>
         <nav aria-label="Workspace">
@@ -215,9 +215,6 @@ export function Workspace({ id, tab }: { id: string; tab: string }) {
           </button>
           <button type="button" onClick={() => step(redo)} disabled={!history.future.length}>
             Redo
-          </button>
-          <button type="button" onClick={() => void save()} disabled={status.kind === "saved" || status.kind === "saving"}>
-            Save
           </button>
         </div>
       </header>

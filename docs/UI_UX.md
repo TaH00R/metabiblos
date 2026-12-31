@@ -3,7 +3,7 @@
 Design direction: original editorial publishing environment, not a generic analytics dashboard or imitation of a proprietary editor. Warm neutral canvas, ink typography, restrained accent, dark theme option. Document is the visual focus. Responsive and keyboard-first.
 
 ## Studio routes
-- Library/projects: recent covers, title, status, import action, empty state, search; no fake stats.
+- Home: convert a file, by picker or drop. States formats, limits, and that nothing is kept.
 - Import: drop file, format/options, progress with cancel and error diagnostics.
 - Reconstruction review: left chapter tree, center structured content, right source/provenance and warnings. Toggle source panel, show unresolved issues, accept or correct suggested blocks.
 - Customize: preview canvas, theme controls (palette, font, line height, content width, navigation, code style); desktop/tablet/mobile previews; reset token/theme.

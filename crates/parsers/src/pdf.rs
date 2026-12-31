@@ -11,6 +11,7 @@ use crate::{
     ParseError,
     context::*,
     links::tidy,
+    parallel::ordered,
     pdf_image,
     pdf_regions::{self, Kind, Region},
     pdf_symbols::Fonts,
@@ -54,12 +55,14 @@ pub(crate) fn parse(im: &mut Importer, bytes: &[u8]) -> Result<(Metadata, Vec<Ch
         ));
     }
 
+    let mut fonts = Fonts::default();
+    pdf.pages().iter().for_each(|page| fonts.learn(page));
     let mut info: Vec<Page> = vec![];
     let mut lines: Vec<Line> = vec![];
-    let mut fonts = Fonts::default();
-    for index in 0..count {
-        im.progress("extract", 0.05 + 0.4 * index as f32 / count as f32);
-        let (page, mut found) = read_page(&pdf, index, &mut fonts);
+    let read = |reader: &mut Reader<'_>, index: usize| reader.page(index);
+    for (page, mut found) in ordered(count, || Reader::new(&pdf, &fonts), read, &mut |done| {
+        im.progress("extract", 0.05 + 0.4 * done)
+    }) {
         info.push(page);
         lines.append(&mut found);
     }
@@ -129,8 +132,9 @@ pub(crate) fn parse(im: &mut Importer, bytes: &[u8]) -> Result<(Metadata, Vec<Ch
     let metrics = Metrics::measure(&lines, info.len());
     let (lines, regions) = pdf_regions::find(lines, &info, &metrics);
     let body = metrics.body as f64 / 2.0;
+    let deadline = im.soft_deadline();
     let (images, late) =
-        pdf_image::cut(&pdf, &regions, body, &mut |done| im.progress("pictures", 0.5 + 0.4 * done));
+        pdf_image::cut(&pdf, &regions, body, deadline, &mut |done| im.progress("pictures", 0.5 + 0.4 * done));
     let assets: Vec<Option<String>> = images
         .into_iter()
         .map(|bytes| bytes.and_then(|b| im.add_image("a picture from the PDF", b)))

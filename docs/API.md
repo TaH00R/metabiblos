@@ -5,21 +5,19 @@ JSON UTF-8, snake_case endpoint segments and camelCase JSON; stable version pref
 | Method/path | Contract |
 |---|---|
 | GET /health | process live |
-| GET /ready | storage and workers ready |
+| GET /ready | converter ready |
 | POST /api/v1/imports | multipart file + options; 202 job ID |
 | GET /api/v1/jobs/{id} | state, phase, progress, diagnostics, result |
 | POST /api/v1/jobs/{id}/cancel | cancel idempotently |
-| GET /api/v1/projects | paginated project metadata |
-| GET /api/v1/projects/{id} | project metadata/current revision |
+| GET /api/v1/projects/{id} | title, theme and current revision |
 | GET /api/v1/projects/{id}/document | MDM snapshot plus ETag |
 | PUT /api/v1/projects/{id}/document | validated full snapshot, If-Match mandatory |
 | GET /api/v1/projects/{id}/assets/{assetId} | safe asset bytes and MIME |
 | GET /api/v1/themes | allowed theme descriptors |
 | PUT /api/v1/projects/{id}/theme | validated tokens, revision check |
 | POST /api/v1/projects/{id}/preview | preview revision and theme |
-| POST /api/v1/projects/{id}/exports | format/revision/theme; 202 job |
+| POST /api/v1/projects/{id}/exports | format and theme; 202 job |
 | GET /api/v1/exports/{id}/download | authorized artifact attachment |
-| DELETE /api/v1/projects/{id} | remove project and schedule cleanup |
 
 Example job:
 ```json
@@ -32,6 +30,8 @@ Error shape:
 HTTP 400 invalid input, 401 unauthenticated, 403 denied, 404 nonexistent/not visible, 409 conflict, 412 stale revision, 413 too large, 415 unsupported media, 422 invalid model, 429 quota, 500 generic, 503 unavailable. Never expose paths or stack traces. Poll jobs initially; SSE optional later. Upload streaming limits before allocation; artifact download uses safe names. No arbitrary file path parameters. Preview rendered in isolated sandboxed frame/origin; never inject imported HTML into Studio DOM. Generate OpenAPI and contract tests as implementation evolves.
 
 ## Implementation notes (0.2)
+A "project" here is an open book. It exists from its import until the server stops. At most 20 stay open; another import closes the one unused for longest. A closed book is 404 `BOOK_CLOSED`.
+
 Everything in the table is implemented in `apps/server`, plus `GET /api/v1/previews/{id}`, whose URL the preview call returns.
 
 - **Session.** Each launch prints a link with a random key. Opening it sets an HttpOnly, SameSite=Strict cookie. `/health`, `/ready` and static Studio files need no session.
@@ -39,9 +39,8 @@ Everything in the table is implemented in `apps/server`, plus `GET /api/v1/previ
 - **Bind address.** Non-loopback addresses are refused because there are no accounts.
 - **Missing `If-Match`** is 400 `IF_MATCH_REQUIRED`; an outdated one is 412 `STALE_REVISION`. ETags are revision IDs, shared by the document and the theme.
 - **Edits cannot change** the book ID, sources or asset list (422).
-- **Jobs** are polled. Two run at once and 16 may be active; more get 429. After a restart, unfinished jobs report `INTERRUPTED`.
-- **Exports** are kept until the server restarts, the project is deleted, or 20 newer exports exist. Downloads are always `application/octet-stream` attachments.
-- **`GET /projects`** takes `limit` (1-200, default 50) and `offset`.
+- **Jobs** are polled. Two run at once and 16 may be active; more get 429.
+- **Exports** are kept until the server stops, the book is closed, or 20 newer exports exist. Downloads are always `application/octet-stream` attachments.
 - An OpenAPI file is not generated yet. The contract is covered by `apps/cli/tests/http.rs`.
 - **Preview** takes an optional `theme`. With `styleOnly: true` it returns `css` and `bodyClass` instead of a URL; the Studio posts these to the open preview so it changes without a reload.
 - **Preview pictures** are served at `/preview-files/{previewId}/{hash}.{ext}` without the session cookie, because the sandboxed preview has no origin and sends none. The random preview ID is the key, and only pictures of that preview's book are served.

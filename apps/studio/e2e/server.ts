@@ -14,9 +14,9 @@ export interface Studio {
   restart: () => Promise<void>;
 }
 
-async function launch(data: string): Promise<{ child: ChildProcess; url: string }> {
-  const child = spawn(BIN, ["serve", "--bind", "127.0.0.1:0", "--data-dir", data], {
-    env: { ...process.env, METABIBLOS_STUDIO_DIR: join(ROOT, "apps/studio/dist") },
+async function launch(temp: string): Promise<{ child: ChildProcess; url: string }> {
+  const child = spawn(BIN, ["serve", "--bind", "127.0.0.1:0"], {
+    env: { ...process.env, TMPDIR: temp, TMP: temp, TEMP: temp, METABIBLOS_STUDIO_DIR: join(ROOT, "apps/studio/dist") },
     stdio: ["ignore", "pipe", "ignore"],
   });
   const url = await new Promise<string>((ok, fail) => {
@@ -45,7 +45,7 @@ export const test = base.extend<{ studio: Studio; tmp: string }>({
     rmSync(dir, { recursive: true, force: true });
   },
   studio: async ({ page, tmp }, use) => {
-    let running = await launch(join(tmp, "data"));
+    let running = await launch(tmp);
     const problems: string[] = [];
     page.on("pageerror", (e) => problems.push(e.message));
     page.on("console", (m) => {
@@ -56,7 +56,7 @@ export const test = base.extend<{ studio: Studio; tmp: string }>({
       url: running.url,
       restart: async () => {
         await stop(running.child);
-        running = await launch(join(tmp, "data"));
+        running = await launch(tmp);
         studio.url = running.url;
         await page.goto(running.url);
       },

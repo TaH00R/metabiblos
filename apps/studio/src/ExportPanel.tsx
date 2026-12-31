@@ -13,7 +13,7 @@ export function ExportPanel({ id, theme, save }: { id: string; theme: Theme; sav
     setError(null);
     setJob(null);
     try {
-      if (!(await save())) throw new Error("Your latest changes are not saved yet. Fix that first, then export.");
+      if (!(await save())) throw new Error("Your latest changes are not applied yet. Fix that first, then try again.");
       const done = await api.follow(await api.export(id, format), setJob);
       if (done.state !== "succeeded") setError(done.error?.message ?? "The export failed.");
     } catch (e) {
@@ -26,7 +26,7 @@ export function ExportPanel({ id, theme, save }: { id: string; theme: Theme; sav
   const file = job?.state === "succeeded" ? job.artifact : null;
   return (
     <main className="export">
-      <h2>Export this book</h2>
+      <h2>Download this book</h2>
       <fieldset disabled={busy}>
         <legend>Format</legend>
         <label className="check">
@@ -49,10 +49,11 @@ export function ExportPanel({ id, theme, save }: { id: string; theme: Theme; sav
         included.
       </p>
       <p className="quiet">
-        Exporting does not publish anything. Before you share a book, make sure you have the right to distribute it.
+        Nothing is kept after METABIBLOS stops, so download the book before you finish. Downloading does not publish
+        anything. Before you share a book, make sure you have the right to distribute it.
       </p>
       <button type="button" className="primary" disabled={busy} onClick={() => void run()}>
-        {busy ? "Exporting…" : "Export"}
+        {busy ? "Preparing…" : "Prepare download"}
       </button>
       <div role="status">
         {file && (

@@ -47,8 +47,9 @@ impl Reply {
 
 fn start(data: &Path) -> Server {
     let mut child = Command::new(env!("CARGO_BIN_EXE_metabiblos"))
-        .args(["serve", "--bind", "127.0.0.1:0", "--data-dir"])
-        .arg(data)
+        .args(["serve", "--bind", "127.0.0.1:0"])
+        // Where the system keeps temporary files, by platform.
+        .envs(["TMPDIR", "TMP", "TEMP"].map(|name| (name, data)))
         .env("METABIBLOS_TOKEN", TOKEN)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -128,12 +129,14 @@ fn fixture(name: &str) -> Vec<u8> {
     std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures").join(name)).unwrap()
 }
 
-fn is_empty(dir: &Path) -> bool {
-    std::fs::read_dir(dir).unwrap().next().is_none()
+/// What the running server keeps, apart from its own lock and export folder.
+fn open_folders(data: &Path) -> usize {
+    let session = std::fs::read_dir(data).unwrap().next().unwrap().unwrap().path();
+    std::fs::read_dir(session).unwrap().count() - 2
 }
 
 #[test]
-fn whole_workflow_and_restart() {
+fn whole_workflow_and_nothing_kept() {
     let data = tempfile::tempdir().unwrap();
     let server = start(data.path());
     let id = server.import("sample.epub");
@@ -197,23 +200,16 @@ fn whole_workflow_and_restart() {
     let asset = server.get(&format!("{base}/assets/{}", book.assets[0].id));
     assert_eq!((asset.status, asset.header("content-type")), (200, Some("image/png")));
 
-    drop(server);
-    let server = start(data.path());
-    let list = server.get("/api/v1/projects").json();
-    assert_eq!((&list["projects"][0]["title"], &list["total"]), (&json!("Renamed"), &json!(1)));
-    assert_eq!(server.get(&base).json()["theme"]["id"], "midnight");
-    assert_eq!(
-        server.get(&format!("/api/v1/jobs/{}", job["id"].as_str().unwrap())).json()["state"],
-        "succeeded"
-    );
     let other = server.import("sample.md");
     let crossed = format!("/api/v1/projects/{other}/assets/{}", book.assets[0].id);
-    assert_eq!(server.get(&crossed).status, 404, "assets do not leak between projects");
-    server.wait(&server.send("POST", &format!("{base}/exports"), &[], br#"{"format":"html"}"#));
-    assert_eq!(server.send("DELETE", &base, &[], b"").status, 204);
-    assert_eq!(server.get(&base).status, 404);
-    assert!(is_empty(&data.path().join("exports")), "exports go with the project");
-    assert!(is_empty(&data.path().join("tmp")), "uploads are cleaned up");
+    assert_eq!(server.get(&crossed).status, 404, "assets do not leak between books");
+    assert_eq!(open_folders(data.path()), 2);
+
+    // Nothing outlives the server: the next one removes what a killed one left.
+    drop(server);
+    let server = start(data.path());
+    assert_eq!(server.get(&base).error(), (404, "BOOK_CLOSED".into()));
+    assert_eq!(open_folders(data.path()), 0);
 }
 
 #[test]
@@ -222,7 +218,7 @@ fn only_the_studio_can_talk_to_the_server() {
     let server = start(data.path());
     let cookie = format!("mbb_{}={TOKEN}", server.port);
     let cookie = ("Cookie", cookie.as_str());
-    let list = "/api/v1/projects";
+    let list = "/api/v1/themes";
     assert_eq!(server.raw("GET", list, &[], b"").error(), (401, "UNAUTHENTICATED".into()));
     let wrong = format!("mbb_{}=wrong", server.port);
     assert_eq!(server.raw("GET", list, &[("Cookie", &wrong)], b"").status, 401);
@@ -235,7 +231,7 @@ fn only_the_studio_can_talk_to_the_server() {
         assert_eq!(server.raw("GET", list, &[cookie, ("Origin", origin)], b"").status, 403, "{origin}");
     }
     assert_eq!(
-        server.raw("DELETE", "/api/v1/projects/x", &[cookie], b"").error(),
+        server.raw("PUT", "/api/v1/projects/x/theme", &[cookie], b"").error(),
         (403, "ORIGIN_DENIED".into())
     );
     assert_eq!(server.raw("GET", "/", &[], b"").status, 401);
@@ -272,8 +268,7 @@ fn bad_uploads_fail_cleanly() {
         b"--B--\r\n",
     );
     assert_eq!(no_file.error(), (400, "INVALID_UPLOAD".into()));
-    assert_eq!(server.get("/api/v1/projects").json()["total"], 0);
-    assert!(is_empty(&data.path().join("tmp")));
+    assert_eq!(open_folders(data.path()), 0);
 }
 
 #[test]
@@ -289,6 +284,5 @@ fn a_running_import_can_be_canceled() {
     }
     assert_eq!(server.wait(&reply)["state"], "canceled");
     std::thread::sleep(Duration::from_millis(200));
-    assert!(is_empty(&data.path().join("tmp")));
-    assert_eq!(server.get("/api/v1/projects").json()["total"], 0);
+    assert_eq!(open_folders(data.path()), 0);
 }

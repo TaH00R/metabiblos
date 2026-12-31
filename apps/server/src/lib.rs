@@ -1,10 +1,11 @@
 //! Single-user HTTP server for the Studio. Loopback only: there is no account system, so exposing
-//! it to a network would expose every book.
+//! it to a network would expose every open book. Books are open until the server stops; nothing is kept.
 
 mod api;
 mod error;
 mod guard;
 mod jobs;
+mod session;
 mod studio;
 
 use std::{
@@ -16,20 +17,20 @@ use std::{
 };
 
 use metabiblos_core::ImportOptions;
-use metabiblos_storage::Library;
 
 pub struct Config {
     pub bind: SocketAddr,
-    pub data_dir: PathBuf,
+    /// Folder for this session's temporary files.
+    pub temp_dir: PathBuf,
     /// Built Studio files.
     pub studio_dir: PathBuf,
     pub import: ImportOptions,
-    /// Per-launch secret; whoever knows it can use the library.
+    /// Per-launch secret; whoever knows it can use the open books.
     pub token: String,
 }
 
 pub(crate) struct App {
-    pub library: Library,
+    pub session: session::Session,
     pub import: ImportOptions,
     pub studio_dir: PathBuf,
     pub token: String,
@@ -42,9 +43,8 @@ pub(crate) struct App {
 /// A rendered book, kept until newer ones push it out.
 pub(crate) struct Preview {
     pub id: String,
-    pub project: String,
     pub html: String,
-    pub assets: Vec<metabiblos_model::Asset>,
+    pub open: session::Open,
 }
 
 pub(crate) type Shared = Arc<App>;
@@ -62,17 +62,14 @@ pub async fn serve(
     if !config.bind.ip().is_loopback() {
         return Err("METABIBLOS has no user accounts yet, so it only listens on 127.0.0.1 or ::1.".into());
     }
-    let data_dir = config.data_dir.clone();
-    let library = tokio::task::spawn_blocking(move || Library::open(&data_dir))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| format!("Could not open the library: {e}"))?;
+    let session = session::Session::start(&config.temp_dir)
+        .map_err(|e| format!("Could not create a temporary folder: {e}"))?;
     let listener = tokio::net::TcpListener::bind(config.bind)
         .await
         .map_err(|e| format!("Could not listen on {}: {e}", config.bind))?;
     let address = listener.local_addr().map_err(|e| e.to_string())?;
     let app = Arc::new(App {
-        library,
+        session,
         import: config.import,
         studio_dir: config.studio_dir,
         token: config.token,

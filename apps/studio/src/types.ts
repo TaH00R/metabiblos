@@ -121,16 +121,6 @@ export interface Theme {
   contents: "sections" | "chapters";
 }
 
-export interface ProjectSummary {
-  id: string;
-  title: string;
-  authors: string;
-  sourceKind: string;
-  chapters: number;
-  warnings: number;
-  updatedAt: string;
-}
-
 export interface Job {
   id: string;
   state: "queued" | "running" | "succeeded" | "failed" | "canceled";

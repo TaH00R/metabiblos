@@ -61,7 +61,7 @@ fn exit_codes() {
     assert_eq!(code(&run(dir.path(), &["validate", "missing.mbb"])), 3);
     assert_eq!(code(&run(dir.path(), &["import", sample, "--project", "a.mbb"])), 0);
     assert_eq!(code(&run(dir.path(), &["import", sample, "--project", "a.mbb"])), 2, "never overwrites");
-    assert_eq!(code(&run(dir.path(), &["serve", "--bind", "0.0.0.0:0", "--data-dir", "d"])), 4);
+    assert_eq!(code(&run(dir.path(), &["serve", "--bind", "0.0.0.0:0"])), 4);
 }
 
 #[test]
@@ -84,8 +84,10 @@ fn relative_images_stay_inside_the_folder() {
     let out = run(dir.path(), &["import", "book/b.md", "--project", "b.mbb"]);
     let err = String::from_utf8_lossy(&out.stderr);
     assert_eq!(code(&out), 0, "{err}");
-    assert_eq!(err.matches("outside the document's folder").count(), 2, "{err}");
-    assert_eq!(err.matches("file not found").count(), 1);
+    // Without a link, as on Windows, that picture is simply missing.
+    let (outside, missing) = if cfg!(unix) { (2, 1) } else { (1, 2) };
+    assert_eq!(err.matches("outside the document's folder").count(), outside, "{err}");
+    assert_eq!(err.matches("file not found").count(), missing, "{err}");
     assert_eq!(std::fs::read_dir(dir.path().join("b.mbb/assets")).unwrap().count(), 1);
 }
 
@@ -96,14 +98,20 @@ fn limited(options: ImportOptions, name: &str, cancel: bool) -> String {
 }
 
 #[test]
-fn worker_limits_are_enforced() {
+fn time_limit_and_cancel_stop_the_worker() {
     let options = || ImportOptions::new(bin().into());
     assert_eq!(
         limited(ImportOptions { timeout: Duration::ZERO, ..options() }, "sample.epub", false),
         "IMPORT_TIMEOUT"
     );
     assert_eq!(limited(options(), "sample.epub", true), "CANCELED");
-    let starved = ImportOptions { memory_bytes: 1 << 20, ..options() };
+}
+
+/// Other systems have no memory limit yet; there only the time limit stops a bad book.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_memory_limit_is_enforced() {
+    let starved = ImportOptions { memory_bytes: 1 << 20, ..ImportOptions::new(bin().into()) };
     // Depending on which allocation fails first, the worker reports the failure or dies.
     let code = limited(starved, "sample.epub", false);
     assert!(["WORKER_CRASHED", "PARSER_FAILURE", "WORKER_FAILED"].contains(&code.as_str()), "{code}");

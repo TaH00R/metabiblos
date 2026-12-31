@@ -23,7 +23,7 @@ pub(crate) async fn index(
     }
     if !app.has_session(&headers) {
         let page = "<!DOCTYPE html><html lang=\"en\"><title>METABIBLOS</title><h1>Open the launch link</h1>\
-<p>This library is private to you. Use the full link that METABIBLOS printed in the terminal when it started.</p></html>";
+<p>This page is private to you. Use the full link that METABIBLOS printed in the terminal when it started.</p></html>";
         return (StatusCode::UNAUTHORIZED, Html(page)).into_response();
     }
     match tokio::fs::read_to_string(app.studio_dir.join("index.html")).await {

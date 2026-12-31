@@ -11,7 +11,6 @@ use axum::http::StatusCode;
 use metabiblos_core::{FailureKind, import};
 use metabiblos_model::{Diagnostic, new_id};
 use metabiblos_renderer::{Format, Theme, export, file_name, theme};
-use metabiblos_storage::JobRecord;
 use serde::Serialize;
 use tokio::sync::Semaphore;
 
@@ -19,6 +18,7 @@ use crate::{
     Shared,
     error::{ApiError, ApiResult},
     lock,
+    session::Open,
 };
 
 const WORKERS: usize = 2;
@@ -151,7 +151,7 @@ impl Jobs {
         lock(&self.all).1.values().for_each(|j| j.cancel.store(true, Ordering::Relaxed));
     }
 
-    /// Stops a project's jobs and returns its artifacts for removal.
+    /// Stops a closed book's jobs and returns its artifacts for removal.
     pub fn detach_project(&self, project: &str) -> Vec<PathBuf> {
         let mut all = lock(&self.all);
         let jobs = all.1.values_mut().filter(|j| j.project_id.as_deref() == Some(project));
@@ -170,22 +170,6 @@ impl Jobs {
     }
 }
 
-fn record(app: &Shared, id: &str) {
-    let Some(job) = app.jobs.get(id) else { return };
-    let state = serde_json::to_value(job.state).ok();
-    let saved = app.library.save_job(&JobRecord {
-        id: job.id,
-        kind: job.kind.into(),
-        state: state.as_ref().and_then(|s| s.as_str()).unwrap_or_default().into(),
-        project_id: job.project_id,
-        error_code: job.error.as_ref().map(|e| e.code.clone()),
-        error_message: job.error.map(|e| e.message),
-    });
-    if let Err(e) = saved {
-        eprintln!("{}", serde_json::json!({"level": "error", "job": id, "message": e.to_string()}));
-    }
-}
-
 /// Runs `work` on a blocking thread once a slot is free.
 fn run(app: Shared, job: Job, work: impl FnOnce(&Shared, &Job) -> Result<(), Failure> + Send + 'static) {
     tokio::spawn(async move {
@@ -194,7 +178,6 @@ fn run(app: Shared, job: Job, work: impl FnOnce(&Shared, &Job) -> Result<(), Fai
         let done = tokio::task::spawn_blocking(move || {
             let started = std::time::Instant::now();
             app.jobs.update(&job.id, |j| (j.state, j.phase) = (State::Running, "starting".into()));
-            record(&app, &job.id);
             let result = work(&app, &job);
             app.jobs.update(&job.id, |j| match &result {
                 Ok(()) => (j.state, j.phase, j.progress) = (State::Succeeded, "done".into(), 1.0),
@@ -204,7 +187,6 @@ fn run(app: Shared, job: Job, work: impl FnOnce(&Shared, &Job) -> Result<(), Fai
                     j.error = Some(f.error.clone());
                 }
             });
-            record(&app, &job.id);
             let outcome = result.map_or_else(|f| f.error.code, |()| "ok".into());
             eprintln!(
                 "{}",
@@ -218,11 +200,13 @@ fn run(app: Shared, job: Job, work: impl FnOnce(&Shared, &Job) -> Result<(), Fai
     });
 }
 
-/// Converts `dir/input` and stores the result. `dir` is removed afterwards in every case.
+/// Converts `dir/input` and opens the result. `dir` is removed if that fails.
 pub(crate) fn start_import(app: Shared, job: Job, dir: PathBuf, filename: String) {
     run(app, job, move |app, job| {
         let result = import_job(app, job, &dir, &filename);
-        let _ = std::fs::remove_dir_all(&dir);
+        if result.is_err() {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
         result
     });
 }
@@ -238,19 +222,24 @@ fn import_job(app: &Shared, job: &Job, dir: &std::path::Path, filename: &str) ->
             canceled: e.kind == FailureKind::Canceled,
             error: JobError { code: e.code, message: e.message },
         })?;
-    progress("save", 0.98);
     let paper = theme("paper").ok_or_else(|| ApiError::internal("missing default theme"))?;
-    app.library.add(&book, &out, &input, paper).map_err(ApiError::from)?;
+    // The uploaded file is not needed again.
+    let _ = std::fs::remove_file(&input);
+    let (id, diagnostics) = (book.id.clone(), book.diagnostics.clone());
+    for closed in app.session.add(book, paper, dir.into()) {
+        for path in app.jobs.detach_project(&closed) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
     app.jobs.update(&job.id, |j| {
-        j.project_id = Some(book.id.clone());
-        j.diagnostics = book.diagnostics;
+        j.project_id = Some(id);
+        j.diagnostics = diagnostics;
     });
     Ok(())
 }
 
 pub(crate) struct ExportRequest {
-    pub project: String,
-    pub revision: String,
+    pub open: Open,
     pub format: Format,
     pub theme: Option<Theme>,
 }
@@ -262,17 +251,15 @@ pub(crate) fn start_export(app: Shared, job: Job, request: ExportRequest) {
             error: JobError { code: "CANCELED".into(), message: "The export was canceled.".into() },
         };
         app.jobs.update(&job.id, |j| (j.phase, j.progress) = ("render".into(), 0.2));
-        let project = app.library.project(&request.project).map_err(ApiError::from)?;
-        let revision = project.revision(&request.revision).map_err(ApiError::from)?;
-        let book = project.document(&revision).map_err(ApiError::from)?;
+        let open = &request.open;
         if job.cancel.load(Ordering::Relaxed) {
             return Err(canceled());
         }
-        let theme = request.theme.as_ref().unwrap_or(&revision.theme);
-        let bytes =
-            export(&book, theme, request.format, &|a| project.read_asset(a)).map_err(ApiError::from)?;
+        let theme = request.theme.as_ref().unwrap_or(&open.theme);
+        let read = open.pictures.open().map_err(ApiError::internal)?;
+        let bytes = export(&open.book, theme, request.format, &read).map_err(ApiError::from)?;
         app.jobs.update(&job.id, |j| (j.phase, j.progress) = ("write".into(), 0.9));
-        let path = app.library.exports().join(format!("{}.{}", job.id, request.format.extension()));
+        let path = app.session.exports().join(format!("{}.{}", job.id, request.format.extension()));
         let partial = path.with_extension("partial");
         std::fs::write(&partial, &bytes)
             .and_then(|()| std::fs::rename(&partial, &path))
@@ -280,12 +267,12 @@ pub(crate) fn start_export(app: Shared, job: Job, request: ExportRequest) {
         app.jobs.update(&job.id, |j| {
             j.artifact = Some(Artifact {
                 export_id: j.id.clone(),
-                filename: file_name(&book, request.format),
+                filename: file_name(&open.book, request.format),
                 size: bytes.len() as u64,
                 path: path.clone(),
             });
         });
-        // Checked last so that deleting the project mid-export cannot leave its text behind.
+        // Checked last so that closing the book mid-export cannot leave its text behind.
         if job.cancel.load(Ordering::Relaxed) {
             app.jobs.update(&job.id, |j| j.artifact = None);
             let _ = std::fs::remove_file(&path);

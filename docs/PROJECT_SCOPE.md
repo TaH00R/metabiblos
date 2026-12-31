@@ -4,7 +4,7 @@
 Give a reader, educator, author or publisher control over how an authorized book becomes a website. The ideal workflow: import → inspect reconstruction → correct → customize → enrich → preview → export/publish → read and annotate. The platform must support faithfully imported material as well as explicitly authored enhancements.
 
 ## Personas
-- Reader: private offline library and custom typography, highlights, progress.
+- Reader: private offline copies with custom typography, highlights, progress.
 - Student: searchable textbook with equations, definitions, notes and exercises.
 - Educator: authorized interactive editions, accessibility and class sharing.
 - Publisher/author: source-preserving revisions, themes, preview, export.
@@ -21,13 +21,13 @@ IDs are stable backlog epics; milestone detail is in ROADMAP.md.
 | ST | Project management, visual block editor, source inspection, theme editor, reusable components, responsive preview, undo/redo, autosave, history, custom CSS | P0 basic; P1 advanced |
 | RD | Continuous, paginated, documentation, academic, comic, immersive, bilingual, e-ink and custom modes; TOC, keyboard navigation, text search, typography, notes, bookmarks and progress | P0 basic; P1 variants |
 | EX | Portable single HTML, offline static ZIP, EPUB/PDF/Markdown/JSON/LaTeX/DOCX, PWA, custom hosting integrations, versioned editions, metadata/SEO | P0 HTML/ZIP; P1/P2 rest |
-| LIB | Local libraries, covers, tags, authors, series, duplicate detection, Calibre import, smart collections, sync and reader stats | P1 |
+| LIB | Local library of saved books. Built, then removed on 2026-12-31: METABIBLOS is a converter ([decision 12](adr/README.md)) | Dropped |
 | AN | Highlights, inline/margin notes, Markdown notes, drawings, annotations across editions, export, Obsidian/Anki integrations | P1 |
 | SR | Full-text BM25, phrase/prefix/fuzzy, multilingual tokenization, filters, highlighted snippets, offline index; later vectors and hybrid search | P0 simple; P1 advanced |
 | INT | Math, charts, timelines, diagrams, maps, quizzes, flashcards, executable code, physics, 3D models, author-controlled components | P1/P2 |
 | AI | Optional grounded QA, explanations, summaries, glossary, translation, TTS, quizzes, OCR suggestions, concept extraction, provider configuration/local inference | P2 |
 | KG | Cross-book links, topic/prerequisite graph, citations, backlinks, graph navigation with evidence | P2 |
-| VC | Revision snapshots, semantic diff, edition comparison, branching and merging, Git integration | P1/P2 |
+| VC | Edition comparison and semantic diff of converted books | P2 |
 | CO | Workspaces, comments, roles, review workflows, real-time collaboration, reading groups, classrooms | P2 |
 | PL | Themes, converter/exporter SDK, sandboxed plugins, capability manifest, registry and trust controls | P1/P2 |
 | AC | WCAG 2.2 AA target, keyboard/screen reader, RTL, zoom, reduced motion, high contrast, dyslexia-friendly settings, accessible math and image description review | P0 baseline; ongoing |

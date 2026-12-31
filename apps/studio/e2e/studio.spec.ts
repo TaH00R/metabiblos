@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BIN, expect, expectAccessible, fixture, importBook, noSidewaysScroll, test } from "./server.ts";
 
-test("import, edit, undo, save, restart and export", async ({ page, studio, tmp }) => {
+test("convert, edit, undo, reload and download", async ({ page, studio, tmp }) => {
+  expect(studio.url).toBeTruthy();
   await importBook(page, "sample.epub");
   await expect(page.getByRole("navigation", { name: "Chapters" }).getByRole("button")).toHaveText(["The Harbour", "The Tide"]);
 
@@ -14,7 +15,7 @@ test("import, edit, undo, save, restart and export", async ({ page, studio, tmp 
   await expect(first).toContainText("Long ago, The harbour lay quiet");
   await expect(page.getByText("Edited here after import")).toBeVisible();
   await expect(page.getByText("OEBPS/text/one.xhtml", { exact: false })).toBeVisible();
-  await expect(page.getByText("All changes saved")).toBeVisible();
+  await expect(page.getByText("Up to date")).toBeVisible();
 
   // Undo and redo reach text, and formatting around the edit survives.
   await page.getByRole("button", { name: "Undo" }).click();
@@ -31,17 +32,16 @@ test("import, edit, undo, save, restart and export", async ({ page, studio, tmp 
 
   await page.getByLabel("Chapter title").fill("The Old Harbour");
   await page.keyboard.press("Control+s");
-  await expect(page.getByText("All changes saved")).toBeVisible();
+  await expect(page.getByText("Up to date")).toBeVisible();
 
-  await studio.restart();
-  await page.getByRole("link", { name: /^Harbour & Tide/ }).click();
+  await page.reload();
   await expect(page.getByLabel("Chapter title")).toHaveValue("The Old Harbour");
   await expect(page.getByRole("textbox", { name: "Paragraph text" }).first()).toContainText("Long ago,");
 
-  await page.getByRole("link", { name: "Export" }).click();
-  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("link", { name: "Download", exact: true }).click();
+  await page.getByRole("button", { name: "Prepare download" }).click();
   const download = page.waitForEvent("download");
-  await page.getByRole("link", { name: /Download/ }).click();
+  await page.getByRole("link", { name: /^Download .*html/ }).click();
   const file = join(tmp, "book.html");
   await (await download).saveAs(file);
   const html = readFileSync(file, "utf8");
@@ -66,7 +66,7 @@ test("formatting and links", async ({ page, studio }) => {
   await expect(first.locator(".link")).toHaveAttribute("title", "https://example.org/");
   await page.getByLabel("Block type").first().selectOption("h2");
   await expect(page.getByRole("textbox", { name: "Heading 2 text" })).toBeVisible();
-  await expect(page.getByText("All changes saved")).toBeVisible();
+  await expect(page.getByText("Up to date")).toBeVisible();
 });
 
 test("import problems are explained and recoverable", async ({ page, studio }) => {
@@ -74,14 +74,14 @@ test("import problems are explained and recoverable", async ({ page, studio }) =
   await page.getByLabel("Book file").setInputFiles(fixture("scan-only.pdf"));
   await expect(page.getByRole("alert")).toContainText("This PDF is a scan");
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-  await expect(page.getByText("No books yet")).toBeVisible();
   await importBook(page, "sample.pdf");
   await expect(page.getByText("No readable text on page 4; shown as pictures", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "The Second Light" }).click();
   await expect(page.getByRole("img", { name: "Page 4 of the original" })).toBeVisible();
 });
 
-test("theme changes preview live and are saved; unreadable colors are refused", async ({ page, studio }) => {
+test("theme changes preview live and are kept; unreadable colors are refused", async ({ page, studio }) => {
+  expect(studio.url).toBeTruthy();
   await importBook(page, "sample.md");
   await page.getByRole("link", { name: "Design" }).click();
   const background = () =>
@@ -99,16 +99,14 @@ test("theme changes preview live and are saved; unreadable colors are refused", 
   await page.getByLabel(/Heading size/).fill("130");
   await page.getByLabel(/^Reading/).selectOption("chapters");
   await expect(page.frameLocator("iframe").locator("body")).toHaveClass(/justify.*paged|paged.*justify/);
-  await expect(page.getByText("All changes saved")).toBeVisible();
+  await expect(page.getByText("Up to date")).toBeVisible();
   await expectAccessible(page);
 
   // The preview lives in its own origin and cannot reach the Studio.
   const frame = page.frames().find((f) => f.url().includes("/previews/"));
   expect(await frame?.evaluate(() => origin)).toBe("null");
 
-  await studio.restart();
-  await page.getByRole("link", { name: /^A Small Atlas/ }).click();
-  await page.getByRole("link", { name: "Design" }).click();
+  await page.reload();
   await expect(page.getByRole("button", { name: "Midnight", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel(/Text size: 22/)).toBeVisible();
 });
@@ -163,9 +161,10 @@ test("read in the Studio: chapters, pictures and place are kept", async ({ page,
   await expectAccessible(page);
 
   // The same place, size and mode come back.
-  await page.getByRole("link", { name: "Library" }).click();
+  await page.getByRole("link", { name: "New book" }).click();
+  await expect(page.getByRole("button", { name: "Convert a book" })).toBeVisible();
+  await page.goBack();
   await page.reload();
-  await page.getByRole("link", { name: /^Read / }).click();
   await expect(book.locator("body")).toHaveClass(/paged/);
   expect(await shown()).toBe(title);
   expect(await book.locator("html").evaluate((h) => h.style.getPropertyValue("--zoom"))).toBe("1.1");
@@ -184,10 +183,10 @@ test("chapters can be split, joined and grouped into parts", async ({ page, stud
   await expect(chapters.getByText("Part Ib")).toBeVisible();
   await expect(page.getByRole("button", { name: "Join to previous chapter" })).toBeDisabled();
   await page.getByLabel("Part that begins here").fill("");
-  await expect(page.getByText("All changes saved")).toBeVisible();
+  await expect(page.getByText("Up to date")).toBeVisible();
   await page.getByRole("button", { name: "Join to previous chapter" }).click();
   await expect(chapters.getByRole("list", { name: "Sections" }).getByRole("button", { name: "Bending", exact: true })).toBeVisible();
-  await expect(page.getByText("All changes saved")).toBeVisible();
+  await expect(page.getByText("Up to date")).toBeVisible();
 });
 
 test("a second window cannot silently overwrite the first", async ({ page, studio, context }) => {
@@ -196,34 +195,41 @@ test("a second window cannot silently overwrite the first", async ({ page, studi
   const other = await context.newPage();
   await other.goto(page.url());
   await other.getByLabel("Chapter title").fill("From the other window");
-  await expect(other.getByText("All changes saved")).toBeVisible();
+  await expect(other.getByText("Up to date")).toBeVisible();
   await page.getByLabel("Chapter title").fill("From this window");
   await expect(page.getByRole("alert")).toContainText("changed elsewhere");
   await page.getByRole("button", { name: "Keep mine instead" }).click();
-  await expect(page.getByText("All changes saved")).toBeVisible();
+  await expect(page.getByText("Up to date")).toBeVisible();
   await other.reload();
   await expect(other.getByLabel("Chapter title")).toHaveValue("From this window");
 });
 
-test("blocked saves say why, and deletes repair links", async ({ page, studio }) => {
+test("refused edits say why, and deletes repair links", async ({ page, studio }) => {
   expect(studio.url).toBeTruthy();
   await importBook(page, "sample.epub");
   await page.getByLabel("Chapter title").fill("");
   await expect(page.getByRole("alert")).toContainText("Every chapter needs a title");
   await page.getByLabel("Chapter title").fill("Harbour");
-  await expect(page.getByText("All changes saved")).toBeVisible();
+  await expect(page.getByText("Up to date")).toBeVisible();
   // Chapter two is linked from chapter one.
   await page.getByRole("button", { name: "The Tide" }).click();
   await page.getByRole("button", { name: "Delete chapter" }).click();
-  await expect(page.getByText("All changes saved")).toBeVisible();
+  await expect(page.getByText("Up to date")).toBeVisible();
   await expect(page.getByText("the tide tables")).toBeVisible();
-  await page.getByRole("link", { name: "Library" }).click();
-  await page.getByRole("button", { name: /Delete Harbour/ }).click();
-  await page.getByRole("button", { name: "Delete book" }).click();
-  await expect(page.getByText("No books yet")).toBeVisible();
 });
 
-test("keyboard only: open, edit, choose a theme, export", async ({ page, studio }) => {
+test("nothing is kept after the server stops", async ({ page, studio }) => {
+  await importBook(page, "sample.txt");
+  const book = new URL(page.url()).hash;
+  await studio.restart();
+  await expect(page.getByRole("button", { name: "Convert a book" })).toBeVisible();
+  await page.evaluate((hash) => void (location.hash = hash), book);
+  await expect(page.getByRole("alert")).toContainText("no longer open");
+  await page.getByRole("link", { name: "Convert a book" }).click();
+  await importBook(page, "sample.txt");
+});
+
+test("keyboard only: open, edit, choose a theme, download", async ({ page, studio }) => {
   expect(studio.url).toBeTruthy();
   await importBook(page, "sample.txt");
   const tabTo = async (name: RegExp) => {
@@ -239,7 +245,7 @@ test("keyboard only: open, edit, choose a theme, export", async ({ page, studio 
   };
   await tabTo(/^Paragraph text$/);
   await page.keyboard.type("Typed. ");
-  await expect(page.getByText("All changes saved")).toBeVisible();
+  await expect(page.getByText("Up to date")).toBeVisible();
   // Leaving the text editor with Tab must work, or it would be a keyboard trap.
   await tabTo(/^Add paragraph at end$/);
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
@@ -248,9 +254,9 @@ test("keyboard only: open, edit, choose a theme, export", async ({ page, studio 
   await tabTo(/^Sepia$/);
   await page.keyboard.press("Space");
   await expect(page.getByRole("button", { name: "Sepia", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("link", { name: "Export" }).focus();
+  await page.getByRole("link", { name: "Download", exact: true }).focus();
   await page.keyboard.press("Enter");
-  await tabTo(/^Export$/);
+  await tabTo(/^Prepare download$/);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("link", { name: /Download sample.html/ })).toBeVisible();
 });
@@ -269,7 +275,7 @@ test("screens are accessible and fit at 360, 768 and 1440", async ({ page, studi
     await page.setViewportSize({ width, height: 800 });
     for (const tab of ["read", "edit", "design", "export"]) {
       await page.goto(`${base}/${tab}`);
-      await expect(page.getByRole("link", { name: "Library" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "New book" })).toBeVisible();
       if (tab === "design" || tab === "read") await expect(page.locator("iframe")).toBeVisible();
       expect(await noSidewaysScroll(page), `${tab} at ${width}`).toBe(true);
       await page.screenshot({ path: `test-results/shots/studio-${tab}-${width}.png` });
