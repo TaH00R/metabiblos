@@ -40,7 +40,7 @@ Exit codes: 0 success, 2 bad arguments, 3 unusable input, 4 processing failure, 
 | Markdown | Supported | CommonMark plus tables, footnotes, strikethrough and math. Only the CLI can read images stored beside the file. |
 | EPUB 2 and 3 | Supported | Text, structure, footnotes, links, tables and PNG, JPEG, GIF or WebP images. The book's own styles, fonts, SVG and media are left out. |
 | Plain text | Partial | Paragraphs, and "Chapter N" style headings. |
-| PDF with text | Experimental | Headings, paragraphs and bullets are inferred from layout. No images or tables; columns may read out of order. |
+| PDF with text | Experimental | Chapters come from bookmarks when present. Headings, paragraphs, lists, code and columns are inferred from layout. Damaged files are repaired where possible. No images; tables become plain rows; formulas often lose symbols. |
 | Scanned PDF | Not supported | Refused with an explanation. OCR is planned. |
 | Encrypted or DRM-protected files | Refused | Protection is never removed. |
 

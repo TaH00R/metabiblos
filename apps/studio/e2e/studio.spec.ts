@@ -76,7 +76,7 @@ test("import problems are explained and recoverable", async ({ page, studio }) =
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(page.getByText("No books yet")).toBeVisible();
   await importBook(page, "sample.pdf");
-  await expect(page.getByText("reading order may be wrong", { exact: false })).toBeVisible();
+  await expect(page.getByText("Pictures on page 4 were not extracted.", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "The Second Light" }).click();
   await expect(page.getByText("Source page 4 is not included.", { exact: false })).toBeVisible();
 });

@@ -13,5 +13,10 @@ Follows Keep a Changelog-style sections; dates are used only for releases.
 - Projects with revisions, conflict detection and crash-safe saves.
 - Product scope, architecture, security and testing documents.
 
+### Changed
+- PDF import uses a new engine. It opens damaged files, reads columns one at a time, takes chapters from bookmarks, and recognises code, bold headings and page headers. Rotated, vertical and right-to-left text is handled.
+- The theme preview and exported single-page books no longer freeze on long books: chapters off screen are not laid out until needed.
+- `make dev` runs the optimised build; imports of large books are about ten times faster.
+
 ### Known limitations
 See [docs/STATUS.md](docs/STATUS.md).

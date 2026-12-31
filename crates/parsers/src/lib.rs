@@ -7,6 +7,7 @@ mod html;
 mod links;
 mod markdown;
 mod pdf;
+mod pdf_text;
 mod txt;
 mod xml;
 
@@ -51,7 +52,8 @@ pub fn probe(bytes: &[u8], filename: &str) -> Result<SourceKind, ParseError> {
         "epub" => {
             Err(ParseError::new("MALFORMED_EPUB", "The file is named .epub but is not a ZIP container."))
         }
-        "pdf" => Err(ParseError::new("MALFORMED_PDF", "The file is named .pdf but has no PDF header.")),
+        // Some damaged files lost their first bytes but can still be recovered.
+        "pdf" => Ok(SourceKind::Pdf),
         "md" | "markdown" | "mdown" => Ok(SourceKind::Markdown),
         "txt" | "text" => Ok(SourceKind::Text),
         _ => Err(unsupported(&ext)),

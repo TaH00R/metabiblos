@@ -6,9 +6,16 @@ All accepted 2026-12-31 for the 0.2 milestone. Each says what would make us look
 `schemas/mdm.schema.json` is generated and checked by a test, so it cannot drift. The Studio's TypeScript types are written by hand and tested against documents the Rust converters produced.
 **Revisit** when a third client needs types.
 
-## 2. PDF text through `pdf-extract`
-Pure Rust, MIT, and gives character positions, which headings and provenance need. PDFium is stronger but means shipping a native binary per platform. The library panics on some damaged files, so each page is caught separately, inside the worker process.
-**Revisit** for images, tables or a corpus where text coverage is poor.
+## 2. PDF text through `hayro`
+Replaces `pdf-extract`, which was the first choice and failed on real files: it lost 24 of 279 pages in one ordinary textbook and refused 68 of the 370 pdf.js test files that contain text. `hayro` is pure Rust under MIT or Apache-2.0, rebuilds damaged file indexes, and reports each letter's position, width, font and Unicode value. Layout is still ours (`pdf.rs`); reading glyphs is separate (`pdf_text.rs`), so the library can be swapped.
+
+Rules that follow from this:
+- A page that crashes or runs over 8 seconds keeps the text read so far and is reported.
+- Letters a font does not name are guessed from their codes only when the result reads like language, and always with a warning. Otherwise the page is marked as needing OCR.
+- Encrypted files are refused, even if they open without a password. A leftover reference to a missing encryption record does not count as encryption.
+
+**Cost:** the program grows by about 5.5 MB, mostly built-in fonts and character maps.
+**Revisit** for Brotli-compressed files, which `hayro` cannot read yet, and for images, which it can decode but we do not import.
 
 ## 3. Imported markup is converted by whitelist, never sanitized and passed on
 HTML becomes MDM blocks and nothing else, so there is no raw markup in the model to clean later. The renderer escapes all text. Exports carry a content security policy: a single file allows only the built-in script, by hash, and a site allows only its own files. Previews run in a sandboxed frame with its own origin.

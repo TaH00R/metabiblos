@@ -203,7 +203,7 @@
           "inlines": [
             {
               "type": "text",
-              "value": "Tower"
+              "value": "Tower Height"
             }
           ],
           "origin": "imported",
@@ -214,30 +214,6 @@
               "bbox": [
                 0.1176,
                 0.3576,
-                0.1676,
-                0.3722
-              ],
-              "method": "layout"
-            }
-          ]
-        },
-        {
-          "id": "id-11",
-          "type": "paragraph",
-          "inlines": [
-            {
-              "type": "text",
-              "value": "Height"
-            }
-          ],
-          "origin": "imported",
-          "provenance": [
-            {
-              "sourceId": "id-1",
-              "page": 3,
-              "bbox": [
-                0.4902,
-                0.3576,
                 0.5421,
                 0.3722
               ],
@@ -246,7 +222,7 @@
           ]
         },
         {
-          "id": "id-12",
+          "id": "id-11",
           "type": "pageFallback",
           "page": 4,
           "reason": "This page has no text layer and needs OCR.",
@@ -287,20 +263,13 @@
     {
       "code": "PDF_RUNNING_TEXT_REMOVED",
       "severity": "info",
-      "message": "6 repeated header, footer or page-number line(s) were left out: \"1\", \"2\", \"3\" and 1 more.",
-      "sourceId": "id-1"
-    },
-    {
-      "code": "PDF_LAYOUT_UNCERTAIN",
-      "severity": "warning",
-      "message": "Columns, tables or out-of-order text on page 3: reading order may be wrong.",
-      "suggestion": "Check these pages against the source.",
+      "message": "6 header, footer or page-number line(s) were left out: \"1\", \"2\", \"3\" and 1 more.",
       "sourceId": "id-1"
     },
     {
       "code": "PDF_IMAGES_OMITTED",
       "severity": "warning",
-      "message": "Pictures on pages 3, 4 were not extracted.",
+      "message": "Pictures on page 4 were not extracted.",
       "suggestion": "PDF image extraction is not supported yet.",
       "sourceId": "id-1"
     },

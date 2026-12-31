@@ -85,3 +85,6 @@ sup,sub{line-height:0}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 @media print{.bar,#toc,.panel,.pager,.skip{display:none!important}.layout{display:block!important}}
+/* Long books: chapters off screen are not laid out until needed. */
+.chapter{content-visibility:auto;contain-intrinsic-size:auto 3000px}
+@media print{.chapter{content-visibility:visible}}

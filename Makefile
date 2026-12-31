@@ -1,14 +1,16 @@
 STUDIO := apps/studio
 PW := cd $(STUDIO) && npx playwright test --workers 2
 
-.PHONY: build dev check test e2e e2e-studio e2e-chromium e2e-firefox audit bench fixtures golden
+.PHONY: build dev check test e2e e2e-studio e2e-chromium e2e-firefox audit bench broken-pdfs fixtures golden
 
 build:
 	cd $(STUDIO) && npm run build
 	cargo build --workspace
 
-dev: build
-	target/debug/metabiblos serve --data-dir .metabiblos
+dev:
+	cd $(STUDIO) && npm run build
+	cargo build --release
+	target/release/metabiblos serve --data-dir .metabiblos
 
 check:
 	cargo fmt --all --check
@@ -36,6 +38,11 @@ audit:
 bench:
 	cargo build --release
 	python3 benchmarks/run.py
+
+# Pass CORPUS=folder to use files you already have.
+broken-pdfs:
+	cargo build --release
+	python3 benchmarks/broken_pdfs.py $(if $(CORPUS),--dir "$(CORPUS)")
 
 fixtures:
 	python3 fixtures/generate.py

@@ -168,3 +168,62 @@ fn pdf_bullets_and_lone_title() {
     let text: Vec<String> = items.iter().map(|i| own_text(&i.blocks[0])).collect();
     assert_eq!(text, ["Trim the wick", "Clean the glass and dry it"]);
 }
+
+#[test]
+fn pdf_columns_are_read_one_at_a_time() {
+    let book = run("columns.pdf").unwrap().book;
+    let text: Vec<String> = book.chapters[0].blocks.iter().map(own_text).collect();
+    assert_eq!(text.len(), 2, "{text:#?}");
+    assert!(text[0].starts_with("The left column") && text[0].ends_with("settles on the bay."));
+    assert!(text[1].starts_with("The right column") && text[1].ends_with("many days at once."));
+}
+
+#[test]
+fn pdf_with_a_missing_encryption_record_is_not_encrypted() {
+    assert!(run("dangling-encrypt.pdf").is_ok());
+}
+
+/// Real files that broke PDF readers. `expected.json` holds the reviewed outcome of each: an error
+/// code, or how many words were read. Regenerate with UPDATE_GOLDEN=1 and review the difference.
+#[test]
+fn broken_pdfs_keep_working() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/broken-pdfs");
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.ends_with(".pdf"))
+        .collect();
+    names.sort();
+    let outcome = |name: &String| -> serde_json::Value {
+        match run(&format!("broken-pdfs/{name}")) {
+            Err(e) => e.code.into(),
+            Ok(out) => {
+                let mut words = 0;
+                for chapter in &out.book.chapters {
+                    walk_blocks(&chapter.blocks, &mut |b| words += own_text(b).split_whitespace().count());
+                }
+                words.into()
+            }
+        }
+    };
+    let chunk = names.len().div_ceil(4);
+    let actual: serde_json::Map<String, serde_json::Value> = std::thread::scope(|scope| {
+        let parts: Vec<_> = names
+            .chunks(chunk)
+            .map(|part| scope.spawn(|| part.iter().map(|n| (n.clone(), outcome(n))).collect::<Vec<_>>()))
+            .collect();
+        parts.into_iter().flat_map(|p| p.join().unwrap()).collect()
+    });
+    let path = dir.join("expected.json");
+    if std::env::var_os("UPDATE_GOLDEN").is_some() {
+        std::fs::write(&path, serde_json::to_string_pretty(&actual).unwrap() + "\n").unwrap();
+    }
+    let expected: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let changed: Vec<String> = names
+        .iter()
+        .filter(|n| actual.get(*n) != expected.get(*n))
+        .map(|n| format!("{n}: expected {:?}, got {:?}", expected.get(n), actual.get(n)))
+        .collect();
+    assert!(changed.is_empty(), "{changed:#?}");
+}

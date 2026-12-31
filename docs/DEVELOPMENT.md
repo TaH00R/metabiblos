@@ -14,6 +14,7 @@ make test       # Rust and Studio unit and integration tests
 make e2e        # browser tests: Studio in Chromium, exports in Chromium and Firefox
 make audit      # npm audit and cargo deny (needs cargo-deny)
 make bench      # release build, conversion and search timings
+make broken-pdfs  # import 1,136 awkward PDFs and damaged copies (downloads 155 MB once)
 make fixtures   # regenerate the binary fixtures
 make golden     # accept new golden files; review the diff before committing
 ```

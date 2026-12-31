@@ -25,9 +25,30 @@ Measured 2026-12-31 on Linux 7.4, 12 CPUs, Rust 1.100.1, Node 26.15.
 
 The books are generated and simple. Real books with many images or fonts will be slower. Repeat with `make bench`.
 
+## PDF quality
+
+Compared with Poppler's `pdftotext`, which is a reference and not the truth. "Order" is the share of its five-word sequences that we also produce. Page headers and footers are removed on purpose and count against both numbers. The books are private copies and are not in this repository; `benchmarks/corpus.py` scores any folder.
+
+| Book | Pages | Words before | Words now | Order before | Order now | Chapters now |
+|---|---|---|---|---|---|---|
+| Programming manual printed from Chrome | 721 | 92.9% | 93.4% | 88.4% | 91.7% | 111 |
+| Operating systems textbook | 1,273 | 98.4% | 98.8% | 94.1% | 95.7% | 44 |
+| Machine learning textbook | 279 | 88.6% | 98.1% | 82.2% | 94.7% | 14 |
+| Algorithms textbook with much math | 1,313 | 87.7% | 95.1% | 68.2% | 84.8% | 52 |
+
+pdf.js test collection, 1,136 files that broke other readers, 370 of which contain text:
+
+| | Before | Now |
+|---|---|---|
+| At least 90% of words read | 229 | 314 |
+| Refused although they contain text | 68 | 19 |
+
+The 19 are encrypted (7), use letters the file does not identify (7), or are unusual in other ways (5). `make broken-pdfs` repeats the run and adds 720 deliberately damaged copies. None crash or hang; what can be read depends on what was destroyed.
+
 ## Not done or not checked
 
-- **Extraction quality** has been checked on small self-made fixtures and one LibreOffice file, not on a corpus of real books. PDF results in particular will vary.
+- **Extraction quality** has been checked for PDF only (below). EPUB and Markdown have not been tried on real books.
+- **PDF gaps:** pictures are not imported, tables become plain rows, and formulas lose symbols when the file does not name them.
 - **Safari/WebKit** was not tested; it could not start on the development machine.
 - **Windows and macOS** were not tested. Memory and CPU limits apply only on Linux.
 - **Screen readers** were not tried. Automated axe checks find no serious or critical problems.

@@ -149,6 +149,12 @@ P3 = page(3, [(11, ["A two-column table follows."])]) + text(72, 500, 11, "Tower
 pdf("sample.pdf", [(P1, False), (P2, False), (P3, True), (IMG, True)], "/Title (Field Notes) /Author (Metabiblos Contributors)")
 pdf("untitled.pdf", [(page(1, [(24, ["The Keeper"]), (16, ["Winter"]), (11, ["The lamp burned for fifteen hours."]),
                                (11, ["\u2022 Trim the wick", "\u2022 Clean the glass and", "dry it"]), (16, ["Summer"]), (11, ["Summer was for painting."])]).split("\n", 2)[2], False)])  # no header or page number
+# Two columns, drawn row by row across both, under a heading that spans them.
+LEFT = ["The left column begins here and", "keeps its own thread of thought", "about the tower and the stairs", "while the wind moves outside", "and the keeper climbs up slowly", "to reach the lamp before", "darkness settles on the bay."]
+RIGHT = ["The right column is a separate", "story about boats that arrive", "with oil and bread and letters", "from the harbour every second", "week unless the sea is rough", "when nobody can land on the", "rocks for many days at once."]
+pdf("columns.pdf", [(text(72, 700, 20, "News from the Coast") + "".join(text(72, 650 - 15 * i, 11, l) + text(320, 650 - 15 * i, 11, r) for i, (l, r) in enumerate(zip(LEFT, RIGHT))), False)])
+# A leftover reference to an encryption record that is not in the file. The file is not encrypted.
+pdf("dangling-encrypt.pdf", [(P1, False)], trailer="/Encrypt 999 0 R")
 pdf("scan-only.pdf", [(IMG, True), (IMG, True)])
 pdf("bad-encrypted.pdf", [(P1, False)], trailer="/Encrypt << /Filter /Standard /V 1 /R 2 /O (" + "x" * 32 + ") /U (" + "y" * 32 + ") /P -4 >> /ID [(a) (a)]")
 (HERE / "bad-truncated.pdf").write_bytes((HERE / "sample.pdf").read_bytes()[:700])
