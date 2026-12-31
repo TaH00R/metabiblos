@@ -5,6 +5,7 @@ Follows Keep a Changelog-style sections; dates are used only for releases.
 ## Unreleased
 
 ### Added
+- MIT license.
 - Document model (MDM 0.1) with JSON Schema and validation.
 - Import from Markdown, plain text, EPUB and text-based PDF, with source positions and warnings, in a resource-limited worker process.
 - Export to a single HTML file or a ZIP site with contents, search, text settings and six themes.

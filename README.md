@@ -64,4 +64,4 @@ Start with [DEVELOPMENT](docs/DEVELOPMENT.md) and [AGENTS](AGENTS.md). Backgroun
 
 ## License
 
-Not decided yet; AGPL-3.0-or-later is proposed for the application. Until a license file is added, no permission to reuse the code is granted. Your books and exports remain yours.
+[MIT](LICENSE). Two sets of test files have their own terms: our own fixtures are public domain ([CC0-1.0](fixtures/README.md)), and `fixtures/broken-pdfs` comes from pdf.js under [Apache-2.0](fixtures/broken-pdfs/README.md). Your books and exports remain yours.

@@ -46,5 +46,6 @@ Diagrams, photos and display formulas are drawn with `hayro` and stored as pictu
 **Cost:** formula pictures cannot be edited or reflowed, and a formula-heavy book gains thousands of small files.
 **Revisit** if a formula recognizer can report when it is unsure.
 
-## 10. License: open
-Nothing has been chosen. Dependencies are limited to licenses compatible with the proposed AGPL-3.0-or-later (see `deny.toml`).
+## 10. License: MIT
+Chosen by the owner on 2026-12-31 over the AGPL-3.0-or-later proposed earlier. Anyone may use, change and sell the code, also in closed products, if they keep the notice. Dependencies are limited to permissive licenses and MPL-2.0, whose terms cover only its own files (see `deny.toml`).
+**Cost:** people who host a changed version need not share their changes.
