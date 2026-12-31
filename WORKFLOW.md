@@ -30,7 +30,7 @@ METABIBLOS is a book to HTML converter. It keeps no library of books. The next m
 - [ ] Text recognition (OCR) for scanned books
 - [ ] HTML and DOCX import
 - [ ] Typeset math from Markdown and EPUB; it is shown as TeX source now
-- [ ] Safari, Windows, macOS and screen reader testing
+- [ ] Safari, macOS, Studio on Windows, and screen reader testing
 - [ ] List of third-party license texts, needed before offering ready-built downloads
 - [ ] OpenAPI file, fuzzing, disk-full tests
 

@@ -69,7 +69,8 @@ The 19 are encrypted (7), use letters the file does not identify (7), or are unu
   - Text boxes that contain a picture are kept as one picture, with their text as the description.
   - Figure descriptions are made from captions and labels; someone should improve them.
 - **Safari/WebKit** was not tested; it could not start on the development machine.
-- **Windows and macOS** were not tested. Memory and CPU limits apply only on Linux.
+- **Windows:** the Rust tests pass on Windows 11 (2026-12-31). The Studio and browser tests were not run there.
+- **macOS** was not tested. Memory and CPU limits apply only on Linux.
 - **Screen readers** were not tried. Automated axe checks find no serious or critical problems.
 - **No fuzzing**, no disk-full test, no OpenAPI file and no SBOM yet.
 - **Math** from Markdown and EPUB is shown as TeX source.
