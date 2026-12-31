@@ -11,18 +11,19 @@ Updated 2026-12-31. Unreleased, version 0.1.0. Start here to see what works, wha
 | Academic books | Figures, display formulas, tables, footnotes, lists, text styles, and links to figures and equations |
 | Studio | Convert a file, Read tab, block editor with undo, splitting and joining chapters, ten editable themes with live preview, download. Nothing is kept after it stops |
 | Export | Single HTML file, or ZIP site with search and contents; both work offline |
+| Website | Static files: convert, read, choose a theme and download in the browser. Not published yet |
 | Command line | import, validate, inspect, export, convert, themes, serve |
 | Tests | Rust, Studio and browser tests, plus a collection of 1,136 difficult PDFs |
 
-## Next: a version that runs in the browser
+## Next: publish the browser version
 
-METABIBLOS is a book to HTML converter. It keeps no library of books. The next milestone is a public website where everything happens in the visitor's browser and books are never uploaded. Not started. Plan and known obstacles: [docs/BROWSER_VERSION.md](docs/BROWSER_VERSION.md).
+A website where everything happens in the visitor's browser and books are never uploaded. It is built (`make web`) and tested in Chromium, Firefox and Brave, but not published. Details and numbers: [docs/BROWSER_VERSION.md](docs/BROWSER_VERSION.md).
 
-- [ ] Prototype: one PDF to HTML in WebAssembly, with time, memory and download size measured
-- [ ] Go or no-go, recorded as a decision
-- [ ] Open, convert, read and download, without saving
-- [ ] Design and editing
-- [ ] Publish as static files
+- [x] Prototype, measured, and a decision to go on
+- [x] Open, convert, read and download, without saving
+- [ ] Publish as static files (the workflow is ready; the owner starts it)
+- [ ] Try it on phones and in Safari
+- [ ] Design and editing in the browser
 
 ## Open, roughly in order
 
@@ -31,7 +32,7 @@ METABIBLOS is a book to HTML converter. It keeps no library of books. The next m
 - [ ] HTML and DOCX import
 - [ ] Typeset math from Markdown and EPUB; it is shown as TeX source now
 - [ ] Safari, macOS, Studio on Windows, and screen reader testing
-- [ ] List of third-party license texts, needed before offering ready-built downloads
+- [ ] Third-party license texts for ready-built downloads of the local version (the website has them)
 - [ ] OpenAPI file, fuzzing, disk-full tests
 
 ## How to work on it

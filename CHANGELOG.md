@@ -20,6 +20,8 @@ Follows Keep a Changelog-style sections; dates are used only for releases.
 - Parts above chapters. Chapters can be split at any block and joined to the one before; the chapter list shows sections.
 - Four more themes (Textbook, Slate, Rose, Contrast), two more fonts, and design options for alignment, hyphenation, large first letters, heading size, letter spacing, pictures, links, title page, contents and reading one chapter at a time.
 
+- Website version: static files that convert, show and download a book in the browser without uploading it. Not published yet.
+
 ### Changed
 - The Studio is a converter without a library. Books stay open until it stops, and then nothing is kept. Download what you want to keep.
 - PDF import is about twice as fast: text is read on up to four threads, and parsed fonts and glyphs are reused between pages.

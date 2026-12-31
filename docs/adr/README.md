@@ -51,9 +51,10 @@ Chosen by the owner on 2026-12-31 over the AGPL-3.0-or-later proposed earlier. A
 **Cost:** people who host a changed version need not share their changes.
 
 ## 11. Online use runs in the visitor's browser
-Decided with the owner on 2026-12-31; not built yet. The public version will be static files, with conversion in the browser. The alternative, converting on a server, needs accounts, tenant isolation, quotas and custody of other people's books.
+Decided with the owner on 2026-12-31. The public version is static files, with conversion in the browser. The alternative, converting on a server, needs accounts, tenant isolation, quotas and custody of other people's books.
 **Cost:** slower imports, tighter memory limits on phones, and work that is lost with the tab unless downloaded.
-**Revisit** if the prototype in [BROWSER_VERSION](../BROWSER_VERSION.md) is too slow or too large.
+**Go**, on 2026-12-31: a 1,313-page book converts in about 8 s in the browser, with a 3 MB download and the same result as the local version ([numbers](../BROWSER_VERSION.md)).
+**Revisit** if phones cannot cope.
 
 ## 12. A converter, not a library
 Decided by the owner on 2026-12-31. The Studio opens a book, lets you check and change it, and gives you the file. The list of saved books, its database, revision history and data folder were removed. Open books live in memory; pictures and prepared downloads are in a temporary folder that goes when the server stops.

@@ -1,11 +1,15 @@
 STUDIO := apps/studio
 PW := cd $(STUDIO) && npx playwright test --workers 2
 
-.PHONY: build dev check test e2e e2e-studio e2e-chromium e2e-firefox audit bench broken-pdfs fixtures golden
+.PHONY: build web dev check test e2e e2e-studio e2e-web e2e-chromium e2e-firefox audit bench broken-pdfs fixtures golden
 
 build:
 	cd $(STUDIO) && npm run build
 	cargo build --workspace
+
+# The website, as static files in apps/web/dist.
+web:
+	python3 apps/web/build.py
 
 dev:
 	cd $(STUDIO) && npm run build
@@ -21,11 +25,13 @@ test:
 	cargo test --workspace
 	cd $(STUDIO) && npm run test
 
-# The three parts are independent and run side by side.
-e2e: build
-	$(MAKE) -j3 e2e-studio e2e-chromium e2e-firefox
+# The four parts are independent and run side by side.
+e2e: build web
+	$(MAKE) -j4 e2e-studio e2e-web e2e-chromium e2e-firefox
 e2e-studio:
 	$(PW) studio.spec.ts --project=chromium --output test-results/studio
+e2e-web:
+	$(PW) web.spec.ts --output test-results/web
 e2e-chromium:
 	$(PW) export.spec.ts --project=chromium --output test-results/chromium
 e2e-firefox:

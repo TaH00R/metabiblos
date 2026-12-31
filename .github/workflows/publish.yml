@@ -1,0 +1,27 @@
+# Puts the website on GitHub Pages. Runs only when someone starts it by hand.
+name: Publish website
+on: workflow_dispatch
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: pages
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: actions/cache@v4
+        with:
+          path: target/tools
+          key: wasm-bindgen-${{ hashFiles('apps/web/build.py') }}
+      - run: python3 apps/web/build.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/dist
+      - id: pages
+        uses: actions/deploy-pages@v4

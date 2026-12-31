@@ -1,43 +1,39 @@
-# Browser version (planned)
+# Browser version
 
-**Nothing on this page is built yet.** It is the next milestone, agreed with the owner on 2026-12-31.
+A website that turns a book into HTML, where the book never leaves the visitor's computer. We host static files only: no accounts, uploads, database or server-side conversion. **Built, not published yet.** Editing and theme design are still only in the local Studio.
 
-## Goal
-A public website that turns a book into HTML, where the book never leaves the visitor's computer. Import, reading, editing, design and export all run in the browser. We host static files only: no accounts, uploads, database or server-side conversion.
+## What works
+Open a PDF, EPUB, Markdown or text file; see progress and cancel; read the result; choose a theme; download a single page or a ZIP site. Nothing is saved.
 
-The converter is the product: open a book, get good HTML, download it. Books are not saved.
+| Part | Where |
+|---|---|
+| Converter: parsers, model and renderer as WebAssembly | `apps/web/src/lib.rs` |
+| Page, Web Worker and the sandboxed frame for the book | `apps/web/site` |
+| Build into `apps/web/dist`, with the license texts of everything included | `make web` (`apps/web/build.py`) |
+| Tests in Chromium and Firefox | `apps/studio/e2e/web.spec.ts` |
 
-The local version (`metabiblos serve` and the command line) stays. Both use the same Rust crates.
+## Measured
+On the development machine, 2026-12-31. The converter is an 8.2 MB file, 3.1 MB with gzip or 2.3 MB with Brotli, and is loaded when a book is opened.
 
-## What moves
+| Book | Pages | Chromium | Firefox | Local version |
+|---|---|---|---|---|
+| Machine learning textbook | 279 | 6.3 s | 6.0 s | 1.7 s |
+| Algorithms textbook | 1,313 | 7.4 s | 8.0 s | 4.8 s |
 
-| Part | Today | In the browser |
-|---|---|---|
-| Parsers, model, renderer | Rust crates, called by the worker and server | Same crates compiled to WebAssembly, run in a Web Worker |
-| Sandbox (`crates/core`) | Subprocess with memory and time limits | Web Worker that the page can terminate; not this crate |
-| Open books (`apps/server/src/session.rs`) | In memory, with pictures in a temporary folder | In the page's memory |
-| API (`apps/server`) | HTTP, called from `apps/studio/src/api.ts` | A second implementation behind the same functions as `api.ts` |
-| Preview and Read | Page at `/api/v1/previews/…`, pictures handed over by message (`apps/studio/src/pictures.ts`) | The same messages work without a server; the page itself still needs a way into the frame, such as `srcdoc` |
+Brave took as long as Chromium. In Node, the whole process stayed under 470 MB for four textbooks. Phones were not measured.
 
-## Known obstacles
-- **Crash handling.** `pdf.rs`, `pdf_text.rs`, `pdf_symbols.rs` and `pdf_image.rs` use `catch_unwind` so that one bad page does not lose the book. WebAssembly builds normally abort on a panic. One option: restart the worker and skip the page that failed.
-- **Clocks.** `context.rs`, `pdf_text.rs` and `pdf_image.rs` use `Instant::now()`, which panics on `wasm32-unknown-unknown`.
-- **Threads.** `parallel.rs` reads pages and cuts out pictures on up to four threads, and works on the current thread where none can be started. Start with one; WebAssembly threads need special headers from the host.
-- **Size.** The PDF engine carries fonts and character maps of about 5.5 MB. Load it only when someone opens a PDF.
-- **Memory.** An import may use up to 1 GiB today. Phones will allow much less.
-- **Lost work.** Closing the tab loses edits. Say so, and warn before leaving with a changed book.
+The four textbooks give the same document as on the command line, apart from IDs, dates and the bytes of pictures, which differ slightly. All 1,136 files of the pdf.js collection end the same way as in the local version: 708 read, the others refused with the same codes, no crashes.
 
-## Safety rules that still apply
-- Books stay untrusted. The preview stays in a sandboxed frame with its content security policy, and no imported markup enters the Studio page.
-- No upload, telemetry or remote content. A browser test should fail if a conversion makes any network request.
-- Encrypted files are still refused.
-- Never put today's server online. It has no accounts and is built for one person.
+## Safety
+- The page's policy allows only its own files. A test fails if converting, reading or downloading requests anything else.
+- The book is shown in a sandboxed frame (`reader.html`) with an origin of its own. It asks for pictures by message.
+- A panic in the converter ends the Web Worker's work with an error message instead of skipping one page, because WebAssembly builds do not unwind.
+- The host sees that a visitor opened the page, as with any website.
+- Never put `metabiblos serve` online. It has no accounts and is built for one person.
 
-## Order of work
-1. **Prototype, before anything else.** Compile the parsers and renderer to WebAssembly and convert one PDF to HTML in a plain page. Measure import time, peak memory and download size on `fixtures/academic.pdf` and on real textbooks, in Chromium and Firefox.
-2. **Decide with those numbers.** For comparison, the local version reads 279 pages in 2.1 s and a 1,313-page math book in 8.5 s, using several threads. Record the decision in [the ADRs](adr/README.md).
-3. **Open, convert, read, download.** The smallest version worth publishing.
-4. **Design and editing**, through the second implementation of `api.ts`.
-5. **Publish** as static files. Owner decides where. Include third-party license texts first.
+## Publishing
+Any static host will do, also in a subfolder. For GitHub Pages: set Settings, Pages, Source to "GitHub Actions" once, then run the workflow "Publish website" by hand.
 
-Done means: the existing fixtures give the same document in the browser as on the command line, ignoring IDs, and the Studio browser tests pass against both versions.
+## Next
+- Try it on phones and in Safari.
+- Editing and theme design, through a second implementation of `apps/studio/src/api.ts`.
