@@ -116,7 +116,9 @@ input.chapter-title:hover, input.chapter-title:focus { border-color: var(--line)
 .chapters .sections .deep button { padding-inline-start: 1.5rem; }
 .part-title { display: block; margin-top: 0.8rem; font-size: 0.9rem; color: var(--quiet); }
 /* Formulas are dark ink on nothing. */
-.page .formula > img { background: #fff; padding: 0.5rem; max-height: 24rem; }
+.page .formula > img { padding: 0.5rem; max-height: 24rem; }
+/* Formulas are black ink on a clear ground. */
+@media (prefers-color-scheme: dark) { .page .formula > img { filter: invert(1); } }
 
 /* Read */
 .read { position: relative; height: calc(100vh - 3.5rem); display: flex; flex-direction: column; background: var(--canvas); }
