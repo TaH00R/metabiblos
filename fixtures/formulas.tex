@@ -1,0 +1,32 @@
+\documentclass[11pt]{article}\usepackage{amsmath,amssymb}\begin{document}
+\section{Notation}
+We let the vector below hold the values of one variable for every observation in the data that we use here.
+\[ \mathbf{x}_j = \begin{pmatrix} x_{1j}\\ x_{2j}\\ \vdots \\ x_{nj}\end{pmatrix}. \]
+Using this notation, the matrix can be written as shown in the next line of this short example text.
+\[ \mathbf{X} = \begin{pmatrix}\mathbf{x}_1 & \mathbf{x}_2 & \cdots & \mathbf{x}_p\end{pmatrix}, \]
+The transpose of the whole matrix is written out in full in the following display with all of its rows.
+\[ \mathbf{X}^T = \begin{pmatrix} x_{11}&x_{21}&\dots&x_{n1}\\ x_{12}&x_{22}&\dots&x_{n2}\\ \vdots&\vdots&&\vdots\\ x_{1p}&x_{2p}&\dots&x_{np}\end{pmatrix}, \]
+while the row of one observation is this one and it is set on a single line of the page for the reader.
+\[ x_i^T = \begin{pmatrix}x_{i1}&x_{i2}&\cdots&x_{ip}\end{pmatrix}. \]
+Here is a fraction with a sum, a root and an integral, which are the usual suspects in a book of this kind.
+\begin{equation} \sum_{i=1}^{n} \frac{a_i^{2}+b_i}{\sqrt{1+c_i}} = \int_0^{1} f(x)\,dx \end{equation}
+The mean squared error is the most common measure of the quality of fit in the regression setting of the book.
+\begin{equation} \mathrm{MSE} = \frac{1}{n}\sum_{i=1}^{n}\bigl(y_i-\hat f(x_i)\bigr)^2 \end{equation}
+And a function given by cases closes the set, with a brace on the left and the conditions on the right side.
+\[ f(x) = \begin{cases} x^2 & \text{if } x>0\\ 0 & \text{otherwise}\end{cases} \]
+
+\newcommand{\s}{This sentence of ordinary words stands between two displays so that each of them is found alone.\par}
+\s\[ \hat\beta = (X^TX)^{-1}X^Ty \]
+\s\[ \Pr(Y=j\mid X=x_0) = \frac{1}{K}\sum_{i\in\mathcal N_0} I(y_i=j) \]
+\s\[ p(X)=\frac{e^{\beta_0+\beta_1X}}{1+e^{\beta_0+\beta_1X}} \]
+\s\[ \hat\beta_1=\frac{\sum_{i=1}^n(x_i-\bar x)(y_i-\bar y)}{\sum_{i=1}^n(x_i-\bar x)^2} \]
+\s\[ f(x)=\frac{1}{\sqrt{2\pi}\sigma}\exp\left(-\frac{1}{2\sigma^2}(x-\mu)^2\right) \]
+\s\[ \lim_{n\to\infty}\left(1+\frac1n\right)^n = e \]
+\s\begin{align} a &= b + c \\ d &= e + f^2 \end{align}
+\s\[ A = \begin{bmatrix}1&0&0\\0&1&0\\0&0&1\end{bmatrix}\begin{pmatrix}\frac12\\ 3\end{pmatrix} \]
+\s\[ \max_{\theta} L(\theta) = \prod_{i=1}^{n} p(x_i;\theta) \]
+\s\[ \binom{n}{k} = \frac{n!}{k!(n-k)!} \]
+\s\[ x=\frac{-b\pm\sqrt{b^2-4ac}}{2a} \]
+\s\[ R^2 = 1-\frac{\mathrm{RSS}}{\mathrm{TSS}} \]
+\s\[ x_{i_1}^{2^k} + \int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi} \]
+\end{document}

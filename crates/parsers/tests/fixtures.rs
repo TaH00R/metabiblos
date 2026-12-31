@@ -344,3 +344,39 @@ fn textbook_contents_last_lines_and_worded_formulas() {
     assert_eq!(formulas.len(), 1, "{formulas:?}");
     assert!(formulas[0].contains("if the hour") && formulas[0].contains("otherwise"));
 }
+
+/// The text version of a formula has its rows, fractions, roots, limits and scripts in reading order.
+#[test]
+fn formulas_read_in_order() {
+    let book = run("formulas.pdf").unwrap().book;
+    let mut texts = vec![];
+    for chapter in &book.chapters {
+        walk_blocks(&chapter.blocks, &mut |b| {
+            if let BlockKind::Equation { alt: Some(alt), .. } = &b.kind {
+                texts.push(alt.clone());
+            }
+        });
+    }
+    let expected = [
+        "x_j = (x_1j; x_2j; ⋮; x_nj).",
+        "X = (x_1, x_2, …, x_p),",
+        "X^T = (x_11, x_21, …, x_n1; x_12, x_22, …, x_n2; ⋮, ⋮, ⋮; x_1p, x_2p, …, x_np),",
+        "x_i^T = (x_i1, x_i2, …, x_ip).",
+        "∑_(i=1)^n (a_i^2 + b_i)/√(1 + c_i) = ∫_0^1 f(x) dx (1)",
+        "MSE = 1/n ∑_(i=1)^n(y_i − f̂(x_i))^2 (2)",
+        "f(x) = {x^2, if x > 0; 0, otherwise}",
+        "β̂ = (X^T X)^(−1)X^T y",
+        "Pr(Y = j | X = x_0) = 1/K ∑_(i∈N_0) I(y_i = j)",
+        "p(X) = e^(β_0+β_1 X)/(1 + e^(β_0+β_1 X))",
+        "β̂_1 = (∑_(i=1)^n(x_i − x̄)(y_i − ȳ))/(∑_(i=1)^n(x_i − x̄)^2)",
+        "f(x) = 1/(√(2π)σ) exp (−1/(2σ^2)(x − µ)^2)",
+        "lim_(n→∞) (1 + 1/n)^n = e",
+        "a = b + c (3); d = e + f^2 (4)",
+        "A = [1, 0, 0; 0, 1, 0; 0, 0, 1] (1/2; 3)",
+        "max_θ L(θ) = ∏_(i=1)^n p(x_i; θ)",
+        "(n; k) = n!/(k!(n − k)!)",
+        "x = (−b ± √(b^2 − 4ac))/(2a)",
+        "x_(i_1)^(2^k) + ∫_(−∞)^∞ e^(−x^2) dx = √π",
+    ];
+    assert_eq!(texts, expected);
+}
