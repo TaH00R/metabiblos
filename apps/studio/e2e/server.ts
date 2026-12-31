@@ -20,7 +20,7 @@ export interface Studio {
   restart: () => Promise<void>;
 }
 
-const DIST = join(ROOT, "apps/web/dist");
+export const DIST = join(ROOT, "apps/web/dist");
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".txt": "text/plain" };
 
 /** The headers of `_headers` for one path, as Cloudflare Pages reads that file. */

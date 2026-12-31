@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { BIN, expect, fixture, importBook, test } from "./server.ts";
+import { join } from "node:path";
+import { BIN, DIST, expect, fixture, importBook, test } from "./server.ts";
 
 // What only the website does. `studio.spec.ts` runs against it as well.
 
@@ -79,4 +80,13 @@ test("the browser gives the same document as the command line", async ({ page, s
     const there = execFileSync(BIN, ["inspect", project, "--json"], { encoding: "utf8", maxBuffer: 1 << 28 });
     expect(JSON.parse(plain(here)), name).toEqual(JSON.parse(plain(JSON.stringify(JSON.parse(there)))));
   }
+});
+
+test("a file that is missing during an update cannot get stuck in a browser", async ({ page, studio }) => {
+  expect(studio.web).toBe(true);
+  // Without this page, Cloudflare Pages answers with the start page and status 200.
+  expect(readFileSync(join(DIST, "404.html"), "utf8")).toContain("nothing at this address");
+  const ages = readFileSync(join(DIST, "_headers"), "utf8").match(/max-age=\d+|immutable/g) ?? [];
+  expect(ages.filter((a) => a !== "max-age=0")).toEqual([]);
+  await expect(page.getByRole("button", { name: "Convert a book" })).toBeVisible();
 });

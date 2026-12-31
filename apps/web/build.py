@@ -55,7 +55,7 @@ run("cargo", "build", "--locked", "-p", "metabiblos-web", "--target", TARGET, "-
 made = ROOT / "target/web-converter"
 shutil.rmtree(made, ignore_errors=True)
 run(tool, "--target", "web", "--no-typescript", "--remove-name-section", "--remove-producers-section", "--out-dir", made, ROOT / "target" / TARGET / "web/metabiblos_web.wasm")
-# The name changes with the content, so browsers may keep the files for good.
+# The name changes with the content, so an old page never gets a new converter.
 digest = hashlib.sha256(b"".join(f.read_bytes() for f in sorted(made.iterdir()))).hexdigest()[:12]
 folder = f"assets/converter-{digest}"
 npx = shutil.which("npx") or sys.exit("Node is needed: https://nodejs.org")
