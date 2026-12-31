@@ -6,7 +6,7 @@ METABIBLOS turns books you have the right to use into structured, editable, resp
 
 ![The Design screen, with theme controls beside a live preview](docs/images/studio-design.png)
 
-> **Status:** early, unreleased (0.2 milestone). Tested on Linux only. See [what was checked and what is missing](docs/STATUS.md).
+> **Status:** early and unreleased. Tested on Linux only. See [where we stand and what is left](WORKFLOW.md).
 
 ## Run it
 
