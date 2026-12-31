@@ -98,14 +98,20 @@ fn limited(options: ImportOptions, name: &str, cancel: bool) -> String {
 }
 
 #[test]
-fn worker_limits_are_enforced() {
+fn time_limit_and_cancel_stop_the_worker() {
     let options = || ImportOptions::new(bin().into());
     assert_eq!(
         limited(ImportOptions { timeout: Duration::ZERO, ..options() }, "sample.epub", false),
         "IMPORT_TIMEOUT"
     );
     assert_eq!(limited(options(), "sample.epub", true), "CANCELED");
-    let starved = ImportOptions { memory_bytes: 1 << 20, ..options() };
+}
+
+/// Other systems have no memory limit yet; there only the time limit stops a bad book.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_memory_limit_is_enforced() {
+    let starved = ImportOptions { memory_bytes: 1 << 20, ..ImportOptions::new(bin().into()) };
     // Depending on which allocation fails first, the worker reports the failure or dies.
     let code = limited(starved, "sample.epub", false);
     assert!(["WORKER_CRASHED", "PARSER_FAILURE", "WORKER_FAILED"].contains(&code.as_str()), "{code}");
