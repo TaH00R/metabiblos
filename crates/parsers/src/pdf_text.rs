@@ -18,6 +18,7 @@ use hayro_syntax::{
     Pdf,
     object::{Array, Dict, MaybeRef, Object, ObjectIdentifier, String as PdfString},
 };
+use rustc_hash::FxHashMap;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::pdf_symbols::{Font, Fonts};
@@ -123,12 +124,16 @@ struct Char {
 /// Panic payload that stops the interpreter from inside a drawing callback.
 struct Stop;
 
+/// A letter and its position.
+type Placed = (String, f64, f64);
+
 struct Collector<'f> {
     base: Affine,
     width: f64,
     height: f64,
     chars: Vec<Char>,
-    seen: HashMap<(String, i64, i64), (f64, f64)>,
+    /// Letters already placed, by small squares of the page.
+    seen: FxHashMap<(i64, i64), Vec<Placed>>,
     has_images: bool,
     deadline: Instant,
     fonts: &'f Fonts,
@@ -214,13 +219,20 @@ impl Collector<'_> {
             let at = ((x / cell).round() as i64, (y / cell).round() as i64);
             for i in -1..=1 {
                 for j in -1..=1 {
-                    let near = self.seen.get(&(text.clone(), at.0 + i, at.1 + j));
-                    if near.is_some_and(|(px, py)| (px - x).abs() < cell && (py - y).abs() < cell) {
+                    let near = self.seen.get(&(at.0 + i, at.1 + j)).into_iter().flatten();
+                    if near
+                        .into_iter()
+                        .any(|(t, px, py)| *t == text && (px - x).abs() < cell && (py - y).abs() < cell)
+                    {
                         return;
                     }
                 }
             }
-            self.seen.insert((text.clone(), at.0, at.1), (x, y));
+            let square = self.seen.entry(at).or_default();
+            match square.iter_mut().find(|(t, ..)| *t == text) {
+                Some(old) => (old.1, old.2) = (x, y),
+                None => square.push((text.clone(), x, y)),
+            }
         }
         let (mut top, mut bottom) = (y - size * 0.8, y + size * 0.25);
         // Sums, roots and tall brackets reach far beyond the letters around them.
@@ -351,7 +363,39 @@ impl<'a> Device<'a> for Collector<'_> {
     fn pop_transparency_group(&mut self) {}
 }
 
-pub(crate) fn read_page(pdf: &Pdf, index: usize, fonts: &mut Fonts) -> (Page, Vec<Line>) {
+/// Fonts are parsed once and kept for this many pages, then dropped to bound memory.
+const CACHED_PAGES: usize = 32;
+
+/// Reads pages one after another, sharing parsed fonts between them.
+pub(crate) struct Reader<'a> {
+    pdf: &'a Pdf,
+    fonts: &'a Fonts,
+    cache: InterpreterCache<'a>,
+    used: usize,
+}
+
+impl<'a> Reader<'a> {
+    pub fn new(pdf: &'a Pdf, fonts: &'a Fonts) -> Self {
+        Self { pdf, fonts, cache: InterpreterCache::new(), used: 0 }
+    }
+
+    pub fn page(&mut self, index: usize) -> (Page, Vec<Line>) {
+        let out = read_page(self.pdf, index, self.fonts, &self.cache);
+        self.used += 1;
+        // What a crash left behind may not reach other pages.
+        if out.0.failed || self.used == CACHED_PAGES {
+            (self.cache, self.used) = (InterpreterCache::new(), 0);
+        }
+        out
+    }
+}
+
+fn read_page<'a>(
+    pdf: &'a Pdf,
+    index: usize,
+    fonts: &Fonts,
+    cache: &InterpreterCache<'a>,
+) -> (Page, Vec<Line>) {
     let number = index as u32 + 1;
     let mut out = Page {
         number,
@@ -366,14 +410,13 @@ pub(crate) fn read_page(pdf: &Pdf, index: usize, fonts: &mut Fonts) -> (Page, Ve
         hidden_text: false,
     };
     let page = &pdf.pages()[index];
-    fonts.learn(page);
     let (width, height) = page.render_dimensions();
     let mut collector = Collector {
         base: page.initial_transform(true).to_kurbo(),
         width: f64::from(width),
         height: f64::from(height),
         chars: vec![],
-        seen: HashMap::new(),
+        seen: FxHashMap::default(),
         has_images: false,
         deadline: Instant::now() + PAGE_TIME,
         fonts,
@@ -382,10 +425,9 @@ pub(crate) fn read_page(pdf: &Pdf, index: usize, fonts: &mut Fonts) -> (Page, Ve
         hidden_text: false,
     };
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let cache = InterpreterCache::new();
         let bounds = Rect::new(0.0, 0.0, collector.width, collector.height);
         let mut context =
-            Context::new(collector.base, bounds, &cache, pdf.xref(), InterpreterSettings::default());
+            Context::new(collector.base, bounds, cache, pdf.xref(), InterpreterSettings::default());
         interpret_page(page, &mut context, &mut collector);
     }));
     out.width = collector.width;

@@ -1089,6 +1089,7 @@ dependencies = [
  "metabiblos-model",
  "pulldown-cmark",
  "quick-xml",
+ "rustc-hash",
  "scraper",
  "serde",
  "serde_json",

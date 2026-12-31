@@ -6,6 +6,7 @@ mod epub;
 mod html;
 mod links;
 mod markdown;
+mod parallel;
 mod pdf;
 mod pdf_image;
 mod pdf_regions;
@@ -15,6 +16,7 @@ mod txt;
 mod xml;
 
 pub use context::{AssetResolver, Limits, ParseError};
+pub use parallel::MAX_THREADS;
 
 use context::Importer;
 use metabiblos_model::{Asset, Book, SourceKind, validate};

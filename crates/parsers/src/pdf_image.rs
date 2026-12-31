@@ -4,8 +4,7 @@ use std::{
     collections::BTreeMap,
     io::Cursor,
     panic::{AssertUnwindSafe, catch_unwind},
-    sync::atomic::{AtomicUsize, Ordering},
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 use hayro::{
@@ -21,18 +20,22 @@ use image::{
 };
 use metabiblos_model::EQUATION_PIXELS_PER_EM;
 
-use crate::pdf_regions::{Kind, Region};
+use crate::{
+    parallel::ordered,
+    pdf_regions::{Kind, Region},
+};
 
-/// Time all pictures of one book may take together.
-const BUDGET: Duration = Duration::from_secs(70);
 const MAX_SIDE: f64 = 2400.0;
+/// Fonts and glyphs are kept for this many pages, then dropped to bound memory.
+const CACHED_PAGES: usize = 16;
 
 /// Encoded pictures in the order of `regions`. `None` where there is nothing to show or no time left.
 /// Also says whether time ran out.
-pub(crate) fn cut(
-    pdf: &Pdf,
+pub(crate) fn cut<'a>(
+    pdf: &'a Pdf,
     regions: &[Region],
     body: f64,
+    deadline: Instant,
     tick: &mut dyn FnMut(f32),
 ) -> (Vec<Option<Vec<u8>>>, bool) {
     let mut by_page: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
@@ -40,41 +43,32 @@ pub(crate) fn cut(
         by_page.entry(region.page).or_default().push(i);
     }
     let pages: Vec<(u32, Vec<usize>)> = by_page.into_iter().collect();
-    let next = AtomicUsize::new(0);
-    let deadline = Instant::now() + BUDGET;
-    let threads = std::thread::available_parallelism().map_or(1, usize::from).clamp(1, 4);
-    let work = || {
+    let step = |(cache, used): &mut (RenderCache<'a>, usize), at: usize| {
+        let (page, members) = &pages[at];
+        if *used == CACHED_PAGES {
+            (*cache, *used) = (RenderCache::new(), 0);
+        }
+        *used += 1;
         let mut out = vec![];
-        loop {
-            let at = next.fetch_add(1, Ordering::Relaxed);
-            let Some((page, members)) = pages.get(at) else { return (out, false) };
+        for i in members {
             if Instant::now() > deadline {
                 return (out, true);
             }
-            // Fonts are shared between the regions of one page, then dropped to bound memory.
-            let cache = RenderCache::new();
-            for i in members {
-                let result = catch_unwind(AssertUnwindSafe(|| draw(pdf, *page, &regions[*i], body, &cache)));
-                out.push((*i, result.ok().flatten()));
+            let result = catch_unwind(AssertUnwindSafe(|| draw(pdf, *page, &regions[*i], body, cache)));
+            // What a crash left behind may not reach other pictures.
+            if result.is_err() {
+                *cache = RenderCache::new();
             }
+            out.push((*i, result.ok().flatten()));
         }
+        (out, false)
     };
     let mut images: Vec<Option<Vec<u8>>> = regions.iter().map(|_| None).collect();
     let mut late = false;
-    std::thread::scope(|scope| {
-        let workers: Vec<_> =
-            (0..threads).filter_map(|_| std::thread::Builder::new().spawn_scoped(scope, work).ok()).collect();
-        while workers.iter().any(|w| !w.is_finished()) {
-            tick(next.load(Ordering::Relaxed) as f32 / pages.len().max(1) as f32);
-            std::thread::sleep(Duration::from_millis(15));
-        }
-        for worker in workers {
-            if let Ok((done, stopped)) = worker.join() {
-                late |= stopped;
-                done.into_iter().for_each(|(i, image)| images[i] = image);
-            }
-        }
-    });
+    for (done, stopped) in ordered(pages.len(), || (RenderCache::new(), 0), step, tick) {
+        late |= stopped;
+        done.into_iter().for_each(|(i, image)| images[i] = image);
+    }
     (images, late)
 }
 
@@ -116,31 +110,28 @@ fn draw<'a>(pdf: &'a Pdf, page: u32, region: &Region, body: f64, cache: &RenderC
             ..Default::default()
         },
     );
-    let rgb: Vec<u8> =
-        pixmap.data_as_u8_slice().as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
+    let pixels = pixmap.data_as_u8_slice().as_chunks::<4>().0;
     // Nothing visible: the region was covered up or damaged.
-    let first = [rgb[0], rgb[1], rgb[2]];
-    if rgb.as_chunks::<3>().0.iter().all(|p| p.iter().zip(&first).all(|(a, b)| a.abs_diff(*b) < 6)) {
+    let first = pixels[0];
+    if pixels.iter().all(|p| (0..3).all(|i| p[i].abs_diff(first[i]) < 6)) {
         return None;
     }
     let (width, height) = (u32::from(width), u32::from(height));
     if formula {
         // Ink on a clear ground, so that dark themes can turn it light.
-        let ink: Vec<u8> = rgb
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .flat_map(|p| {
-                let light = (u32::from(p[0]) * 299 + u32::from(p[1]) * 587 + u32::from(p[2]) * 114) / 1000;
-                [0, 255 - light as u8]
-            })
-            .collect();
+        let mut ink = Vec::with_capacity(pixels.len() * 2);
+        for p in pixels {
+            let light = (u32::from(p[0]) * 299 + u32::from(p[1]) * 587 + u32::from(p[2]) * 114) / 1000;
+            ink.extend([0, 255 - light as u8]);
+        }
         return lossless(&ink, width, height, ColorType::La8);
     }
-    let gray = rgb.as_chunks::<3>().0.iter().all(|p| p[0].abs_diff(p[1]) < 3 && p[1].abs_diff(p[2]) < 3);
+    let gray = pixels.iter().all(|p| p[0].abs_diff(p[1]) < 3 && p[1].abs_diff(p[2]) < 3);
     let (pixels, color) = if gray {
-        (rgb.as_chunks::<3>().0.iter().map(|p| p[1]).collect(), ColorType::L8)
+        (pixels.iter().map(|p| p[1]).collect::<Vec<u8>>(), ColorType::L8)
     } else {
+        let mut rgb = Vec::with_capacity(pixels.len() * 3);
+        pixels.iter().for_each(|p| rgb.extend_from_slice(&p[..3]));
         (rgb, ColorType::Rgb8)
     };
     let exact = lossless(&pixels, width, height, color)?;
