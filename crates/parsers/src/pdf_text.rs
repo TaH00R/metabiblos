@@ -86,6 +86,8 @@ pub(crate) struct Line {
     pub region: Option<usize>,
     /// Begins a note at the foot of the page, with this marker.
     pub note: Option<String>,
+    /// A row of a table of contents, with its depth.
+    pub entry: Option<usize>,
 }
 
 pub(crate) struct Page {
@@ -631,6 +633,7 @@ fn line(mut run: Vec<Char>, page: u32) -> Line {
         listing: false,
         region: None,
         note: None,
+        entry: None,
     };
     let mut previous: Option<&Char> = None;
     for c in &run {

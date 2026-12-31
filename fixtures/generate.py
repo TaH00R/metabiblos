@@ -202,6 +202,39 @@ A5 = body(700, "3 Horns", size=20) + body(664, *FILL, *FILL)
 pdf("academic.pdf", [(p, False) for p in (A1, A2, A3, A4, A5)], "/Title (Light and Sound) /Author (Metabiblos Contributors)", outline=[
     ("Part I: Light", 0, [("1 Mirrors", 1, []), ("2 Lenses", 2, [("Bending", 2, [])])]), ("Part II: Sound", 3, [("3 Horns", 4, [])])])
 
+# What large textbooks hold: contents in two columns, body text down to the last line of the page, and
+# formulas with words in them.
+def entries(y, x, *rows, wide=200):
+    return "".join(text(x + (0 if n else 24), y - 14 * i, 10, f"{n}  {t}" if n else t) + text(x + wide, y - 14 * i, 10, p) for i, (n, t, p) in enumerate(rows))
+
+
+C1 = (body(720, "Contents", size=26) + body(660, "Chapter 1  Lamps", size=14)
+      + entries(636, 72, ("1.1", "Oil and wick", "2"), ("1.2", "Gas", "3"), ("1.3", "Electric light", "4"))
+      + entries(636, 330, ("1.4", "Mirrors", "5"), ("1.5", "Lenses", "6"), ("", "Exercises", "6"))
+      + body(560, "Chapter 2  Bells", size=14)
+      + entries(536, 72, ("2.1", "Casting", "7"), ("2.2", "Tuning", "7"), ("2.3", "Ringing", "7"))
+      + entries(536, 330, ("2.4", "Fog", "8"), ("2.5", "Echoes", "8"), ("", "Exercises", "8")))
+
+
+def leaf(n, head, *parts):
+    """A full page: running head with the page number, text, and a last line that names the same number."""
+    out = text(72, 760, 9, f"Lamps and Bells   {n}") + (body(715, head, size=14) if head else "")
+    y = 685
+    for part in parts or (FILL, FILL):
+        out += body(y, *part)
+        y -= 14 * len(part) + 14
+    return out + body(94, "The keeper of the north tower wrote down the time of every ship that came in.",
+                      f"In the ledger, lines {n - 2} to {n} hold the hours of the watch, and within a given line the", x=72)
+
+
+CASES = (body(570, "The lamp is a function of the hour, which we write as") + text(110, 540, 11, "w(n) = 1   if the hour n is even,")
+         + text(145, 524, 11, "0   otherwise.") + body(490, "and nobody has found a simpler rule since."))
+pdf("textbook.pdf", [(p, False) for p in (C1, leaf(1, ""), leaf(2, "1.1 Oil and wick"), leaf(3, "1.2 Gas", FILL) + CASES, leaf(4, "1.3 Electric light"),
+                                          leaf(5, "1.4 Mirrors"), leaf(6, "1.5 Lenses"), leaf(7, "2.1 Casting"), leaf(8, "2.4 Fog"))],
+    "/Title ([9780000000002] Lamps and Bells) /Author (Metabiblos Contributors)", outline=[
+        ("Contents", 0, []), ("Chapter 1 Lamps", 1, [("1.1 Oil and wick", 2, []), ("1.2 Gas", 3, []), ("1.3 Electric light", 4, []), ("1.4 Mirrors", 5, []), ("1.5 Lenses", 6, [])]),
+        ("Chapter 2 Bells", 7, [("2.1 Casting", 7, []), ("2.4 Fog", 8, [])])])
+
 import base64
 image = base64.b64encode(png(48, 32, (66, 119, 217))).decode()
 (HERE / "sample.md").write_text(f"""---

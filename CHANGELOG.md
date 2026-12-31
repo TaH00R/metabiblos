@@ -36,6 +36,11 @@ Follows Keep a Changelog-style sections; dates are used only for releases.
 - The library: the list of saved books, its database, revision history, and the `--data-dir` option. Folders made by earlier versions are left alone; `metabiblos export <data folder>/projects/<id>` still reads them.
 
 ### Fixed
+- Pictures show in the Read and Design tabs in Brave, which blocked them.
+- PDF: the first or last line of a page is no longer dropped when a number inside it matches the page number. Page numbers in Roman numerals are recognised.
+- PDF: tables of contents become nested lists whose rows lead to their chapters and sections, also when set in two columns. They came out as run-together text or code.
+- PDF: formulas with words in them, such as definitions by cases, and sums on a line of their own are kept whole.
+- PDF: an ISBN in brackets before the title is left out of it.
 - The start screen lists the books that are open, so "New book" no longer loses the way back.
 - On Linux and macOS, stopping the Studio with a stop signal or by closing its terminal deletes open books, as Ctrl+C already did.
 - Books exported as a single file from a Windows checkout had no styles and no working controls.

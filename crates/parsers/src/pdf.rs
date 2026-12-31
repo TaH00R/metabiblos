@@ -260,8 +260,9 @@ pub(crate) fn parse(im: &mut Importer, bytes: &[u8]) -> Result<(Metadata, Vec<Ch
         }
     }
     let outline = outline(&pdf);
-    let chapters = split_by_outline(blocks, &outline, &metadata.title)
+    let mut chapters = split_by_outline(blocks, &outline, &metadata.title)
         .unwrap_or_else(|blocks| split_chapters(blocks, &metadata.title));
+    link_contents(&mut chapters);
     Ok((metadata, chapters))
 }
 
@@ -457,6 +458,14 @@ fn by_page(lines: &[Line]) -> Vec<(u32, Vec<usize>)> {
     out
 }
 
+/// The page numbers of front matter: "xiv" is 14.
+fn roman(text: &str) -> Option<i64> {
+    let digit = |c: char| "ivxlc".find(c).map(|at| [1, 5, 10, 50, 100][at]);
+    let digits: Vec<i64> = text.chars().map(digit).collect::<Option<_>>()?;
+    let signed = digits.iter().enumerate().map(|(i, d)| if digits.get(i + 1) > Some(d) { -d } else { *d });
+    (1..=8).contains(&digits.len()).then(|| signed.sum())
+}
+
 /// Finds headers and footers. Only the outermost row at each edge qualifies, and only if it
 /// repeats on other pages or carries the running page number, so body text is never at risk.
 fn running_furniture(lines: &[Line], pages: &[Page]) -> HashSet<usize> {
@@ -474,10 +483,19 @@ fn running_furniture(lines: &[Line], pages: &[Page]) -> HashSet<usize> {
         let bottom = rows.last().filter(|r| lines[r[0]].y > height * 0.88);
         for row in top.into_iter().chain(bottom) {
             let text = row.iter().map(|i| lines[*i].text.trim()).collect::<Vec<_>>().join(" ");
-            // "40/721" and "Page 40" both carry the page number.
-            let numbers = text.split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse::<i64>().ok());
-            let offsets = numbers.take(8).map(|n| n - i64::from(page)).collect();
+            // "40/721" and "Page 40" both carry the page number. In a sentence such as "lines 3–7
+            // compute" numbers mean something else, so only whole words near the edge count.
+            let words: Vec<&str> = text.split(|c: char| c.is_whitespace() || "/|".contains(c)).collect();
+            let last = words.len().saturating_sub(2);
+            let edge = |i: usize| words.len() <= 6 || i < 2 || i >= last;
+            let numbers = words.iter().enumerate().filter(|(i, _)| edge(*i));
+            let offsets = numbers
+                .filter_map(|(_, w)| Some(w.parse().ok().or_else(|| roman(w))? - i64::from(page)))
+                .collect();
             let y = (lines[row[0]].y / 4.0).round() as i64;
+            // Page numbers in a font without letter names differ from page to page.
+            let named = text.trim_end_matches(|c: char| is_unmapped(c) || c.is_whitespace());
+            let text = if named.contains(char::is_alphabetic) { named.to_owned() } else { text };
             edges.push((row.clone(), text, page, offsets, y));
         }
     }
@@ -614,6 +632,11 @@ fn reading_order(lines: Vec<Line>) -> (Vec<Line>, Vec<u32>) {
     let mut irregular: Vec<u32> = vec![];
     let mut known = None;
     for (page, indexes) in by_page(&lines) {
+        // Tables of contents are in order already.
+        if indexes.iter().any(|i| lines[*i].entry.is_some()) {
+            out.extend(indexes.iter().map(|i| lines[*i].clone()));
+            continue;
+        }
         let mut groups = vec![];
         known = columns(&lines, indexes, known, 0, &mut groups).or(known);
         let mut shared = 0;
@@ -732,6 +755,9 @@ impl Metrics {
     /// note stands between them.
     fn joins(&self, open: &[&Line], line: &Line, right: f64, interrupted: bool) -> bool {
         let Some(prev) = open.last() else { return false };
+        if prev.entry.is_some() || line.entry.is_some() {
+            return false;
+        }
         if prev.turn != line.turn || prev.region.is_some() || line.region.is_some() || line.note.is_some() {
             return false;
         }
@@ -839,6 +865,10 @@ struct Builder<'a> {
     assets: &'a [Option<String>],
     source: Provenance,
     out: Vec<Block>,
+    /// The last block is a table of contents.
+    listing_contents: bool,
+    /// Depth of the first row of that table.
+    entry_base: usize,
 }
 
 fn reconstruct(
@@ -859,6 +889,8 @@ fn reconstruct(
         assets,
         source: im.native(),
         out: vec![],
+        listing_contents: false,
+        entry_base: 0,
         lost: HashMap::new(),
         compounds: compounds(lines),
     };
@@ -1179,8 +1211,49 @@ impl Builder<'_> {
         self.out.push(Block::new(kind, provenance));
     }
 
+    /// Adds a row to the table of contents, below the last row that ranks higher.
+    fn push_entry(&mut self, text: &str, depth: usize, provenance: Vec<Provenance>) {
+        let list = || BlockKind::List { ordered: false, start: 1, items: vec![] };
+        if !std::mem::replace(&mut self.listing_contents, true) {
+            self.out.push(Block::new(list(), vec![]));
+            self.entry_base = 0;
+        }
+        let Some(mut at) = self.out.last_mut() else { return };
+        for p in &provenance {
+            if !at.provenance.iter().any(|q| q.page == p.page) {
+                at.provenance.push(Provenance { bbox: None, ..p.clone() });
+            }
+        }
+        // A list that begins below its top level is not indented.
+        if depth == 0 {
+            self.entry_base = 0;
+        }
+        for step in 0..depth.saturating_sub(self.entry_base).min(4) {
+            if matches!(&at.kind, BlockKind::List { items, .. } if items.is_empty()) {
+                self.entry_base = depth - step;
+                break;
+            }
+            let BlockKind::List { items, .. } = &mut at.kind else { return };
+            let last = items.len() - 1;
+            let blocks = &mut items[last].blocks;
+            if !matches!(blocks.last(), Some(Block { kind: BlockKind::List { .. }, .. })) {
+                blocks.push(Block::new(list(), provenance.clone()));
+            }
+            let last = blocks.len() - 1;
+            at = &mut blocks[last];
+        }
+        if let BlockKind::List { items, .. } = &mut at.kind {
+            let inlines = vec![Inline::Text { value: text.to_owned() }];
+            items.push(ListItem { blocks: vec![Block::new(BlockKind::Paragraph { inlines }, provenance)] });
+        }
+    }
+
     fn push_text(&mut self, lines: &[&Line]) {
         let provenance = provenance(&self.source, lines, &self.pages);
+        if let Some(depth) = lines[0].entry {
+            return self.push_entry(&lines[0].text, depth, provenance);
+        }
+        self.listing_contents = false;
         if self.metrics.is_code(lines[0]) {
             let text = if lines[0].listing { listing_text(lines) } else { code_text(lines) };
             self.out.push(Block::new(BlockKind::Code { language: String::new(), text }, provenance));
@@ -1394,6 +1467,54 @@ fn link_references(blocks: &mut [Block]) {
             link_run(group, &targets, &own);
         }
     });
+}
+
+/// Turns the rows of a table of contents into links to the chapters and sections they name.
+fn link_contents(chapters: &mut [Chapter]) {
+    let fold =
+        |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
+    let mut targets: HashMap<String, Option<String>> = HashMap::new();
+    // "Chapter 3. Classification", "3. Classification" and "Classification" mean the same chapter.
+    let bare = |t: &str| -> String {
+        let t = t.strip_prefix("Chapter ").unwrap_or(t);
+        t.trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | ':') || c.is_whitespace())
+            .into()
+    };
+    let mut add = |title: &str, id: &str| {
+        let (whole, bare) = (fold(title), fold(&bare(title)));
+        for name in [&whole, &bare].into_iter().take(if whole == bare { 1 } else { 2 }) {
+            // A title used twice, such as "Exercises", does not say which one is meant.
+            targets.entry(name.clone()).and_modify(|t| *t = None).or_insert_with(|| Some(id.to_owned()));
+        }
+    };
+    for chapter in chapters.iter() {
+        add(&chapter.title, &chapter.id);
+        walk_blocks(&chapter.blocks, &mut |b| {
+            if let BlockKind::Heading { inlines, .. } = &b.kind {
+                add(&inline_text(inlines), &b.id);
+            }
+        });
+    }
+    for block in chapters.iter_mut().flat_map(|c| &mut c.blocks) {
+        let BlockKind::List { .. } = block.kind else { continue };
+        let mut rows = 0;
+        walk_blocks(std::slice::from_ref(block), &mut |b| {
+            rows += usize::from(pdf_regions::page_number(&own_text(b)).is_some());
+        });
+        if rows < 5 {
+            continue;
+        }
+        walk_blocks_mut(std::slice::from_mut(block), &mut |b| {
+            let BlockKind::Paragraph { inlines } = &mut b.kind else { return };
+            let [Inline::Text { value }] = &inlines[..] else { return };
+            let title = pdf_regions::page_number(value).map_or(value.as_str(), |(title, _)| title);
+            let id = [title.to_owned(), bare(title)].iter().find_map(|t| targets.get(&fold(t))?.clone());
+            if let Some(id) = id {
+                let href = format!("#{id}");
+                *inlines = vec![Inline::Link { href, children: std::mem::take(inlines) }];
+            }
+        });
+    }
 }
 
 fn link_run(run: &mut Vec<Inline>, targets: &HashMap<(&'static str, String), String>, own: &str) {
@@ -1650,6 +1771,16 @@ fn metadata(pdf: &Pdf, filename: &str) -> (Metadata, bool) {
     let info = pdf.metadata();
     let read = |value: &Option<Box<[u8]>>| value.as_deref().and_then(text);
     let title = read(&info.title);
+    // Publishers put the ISBN in front: "[9780262270830] Introduction to Algorithms".
+    let title = title.map(|t| match t.strip_prefix('[').and_then(|r| r.split_once(']')) {
+        Some((isbn, rest))
+            if !rest.trim().is_empty()
+                && isbn.chars().all(|c| c.is_ascii_digit() || c == '-' || c == 'X') =>
+        {
+            rest.trim().to_owned()
+        }
+        _ => t,
+    });
     let titled = title.is_some();
     let metadata = Metadata {
         title: title.unwrap_or_else(|| title_from(filename)),

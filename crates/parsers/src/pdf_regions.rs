@@ -378,8 +378,13 @@ pub(crate) fn find(lines: Vec<Line>, pages: &[Page], metrics: &Metrics) -> (Vec<
     let mut out = vec![];
     let mut regions = vec![];
     let mut known = None;
+    let mut outline = Outline::default();
     for page in pages {
         let lines = by_page.remove(&page.number).unwrap_or_default();
+        if let Some(mut entries) = contents(&lines, metrics, pages.len(), &mut outline) {
+            out.append(&mut entries);
+            continue;
+        }
         let mut found = vec![];
         let mut rest = scan_page(page, lines, metrics, column, &mut known, &mut found);
         for region in found {
@@ -391,6 +396,223 @@ pub(crate) fn find(lines: Vec<Line>, pages: &[Page], metrics: &Metrics) -> (Vec<
         out.append(&mut rest);
     }
     (out, regions)
+}
+
+/// Reads the page number at the end of a row of a table of contents: "xiii" or "214".
+pub(crate) fn page_number(text: &str) -> Option<(&str, i64)> {
+    let (title, number) = text.trim_end().rsplit_once(|c: char| c.is_whitespace() || c == '.')?;
+    let title = title.trim_end_matches(|c: char| c.is_whitespace() || matches!(c, '.' | '·' | '…'));
+    let value = match number.parse::<u32>() {
+        Ok(n) => i64::from(n),
+        // Front matter comes before page 1.
+        Err(_) if !number.is_empty() && number.chars().all(|c| "ivxl".contains(c)) => 0,
+        Err(_) => return None,
+    };
+    title.contains(char::is_alphabetic).then_some((title, value))
+}
+
+/// What earlier rows of a table of contents say about depth.
+#[derive(Default)]
+struct Outline {
+    /// Left edge, depth, and whether the row has a number such as "4.2".
+    known: Vec<(f64, usize, bool)>,
+    /// Right edge of the last page.
+    right: f64,
+}
+
+/// The rows of a page that is a table of contents. Their numbers grow down the page, which tells
+/// them from an index or a table.
+fn contents(lines: &[Line], metrics: &Metrics, pages: usize, outline: &mut Outline) -> Option<Vec<Line>> {
+    if lines.len() < 5 || lines.iter().any(|l| l.turn != 0 || l.region.is_some()) {
+        return None;
+    }
+    let mut table: Vec<Vec<&Line>> = rows(lines, (0..lines.len()).collect())
+        .into_iter()
+        .map(|row| {
+            let mut row: Vec<&Line> = row.into_iter().map(|i| &lines[i]).collect();
+            row.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+            row
+        })
+        .collect();
+    let join =
+        |row: &[&Line]| row.iter().flat_map(|l| l.text.split_whitespace()).collect::<Vec<_>>().join(" ");
+    // The page's own title stays a heading.
+    let mut title = vec![];
+    while table.len() > 1
+        && title.len() < 2
+        && !starts_with_word(&join(&table[0]), "part")
+        && !starts_with_word(&join(&table[0]), "chapter")
+        && half(table[0][0].size) > metrics.body + 4
+        && page_number(&join(&table[0])).is_none()
+        && half(table[0][0].size) > half(table[1][0].size)
+    {
+        title.extend(table.remove(0).into_iter().cloned());
+    }
+    let mut out: Vec<Line> = vec![];
+    for row in in_columns(table, &join) {
+        let (first, x1) = (row[0], row[row.len() - 1].x1);
+        let mut text = join(&row);
+        // The running head, with a page number in a font without letter names.
+        let unnamed = |c: char| matches!(c, '\u{e000}'..='\u{f8ff}' | '\u{fffd}');
+        if !text.contains(char::is_alphanumeric) || (out.is_empty() && text.contains(unnamed)) {
+            continue;
+        }
+        // "6.2Maintaining": a tab stop too narrow to be read as a space.
+        let digits = text.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(0);
+        if digits > 0 && text[digits..].starts_with(char::is_uppercase) {
+            text.insert(digits, ' ');
+        }
+        // A long title continues on the next row, and so may its page number.
+        if let Some(last) = out.last_mut()
+            && page_number(&last.text).is_none()
+            && (text.chars().all(|c| c.is_ascii_digit())
+                || text.starts_with(char::is_lowercase)
+                || last.text.ends_with(['-', '–', ',', ':'])
+                || [" and", " of", " the", " for", " to", " in", " with"]
+                    .iter()
+                    .any(|w| last.text.ends_with(w))
+                || (section(&last.text) >= 2
+                    && section(&text) == 0
+                    && half(last.size) == half(first.size)
+                    && first.x0 > last.x0 + 2.0))
+        {
+            let space = if last.text.ends_with('–') { "" } else { " " };
+            last.text = format!("{}{space}{text}", last.text);
+            last.x1 = last.x1.max(x1);
+            continue;
+        }
+        out.push(Line {
+            text,
+            glyphs: vec![],
+            x1,
+            code: false,
+            bold: false,
+            entry: Some(0),
+            ..first.clone()
+        });
+    }
+    let numbers: Vec<i64> = out.iter().filter_map(|l| Some(page_number(&l.text)?.1)).collect();
+    let growing = numbers.windows(2).filter(|w| w[0] <= w[1]).count();
+    if numbers.len() < 5
+        || numbers.len() * 10 < out.len() * 7
+        || growing * 10 < (numbers.len() - 1) * 9
+        || numbers.first() == numbers.last()
+        || numbers.iter().any(|n| *n > pages as i64 + 100)
+    {
+        return None;
+    }
+    // Left and right pages have different margins.
+    let right = out.iter().map(|l| l.x1).fold(0.0, f64::max);
+    let shift = right - outline.right;
+    outline.known.iter_mut().for_each(|k| k.0 += shift);
+    outline.right = right;
+    let mut previous = None;
+    for line in &mut out {
+        // The row of dots that leads to the page number.
+        if let Some((title, _)) = page_number(&line.text) {
+            let number = line.text.rsplit(|c: char| c.is_whitespace() || c == '.').next().unwrap_or_default();
+            line.text = format!("{title} {number}");
+        }
+        let numbered = section(&line.text);
+        let word = line.text.split_whitespace().next().unwrap_or_default();
+        let part = starts_with_word(&line.text, "part") || word.chars().all(|c| "IVX".contains(c));
+        let depth = if numbered > 0 {
+            numbered
+        } else if part {
+            0
+        } else if starts_with_word(&line.text, "chapter") || previous == Some(0) {
+            1
+        } else {
+            let near = outline.known.iter().rev().find(|k| (k.0 - line.x0).abs() < line.size * 0.5);
+            // Otherwise the row belongs under the closest one that starts further left.
+            let mut left: Option<&(f64, usize, bool)> = None;
+            for k in outline.known.iter().rev().filter(|k| k.0 < line.x0) {
+                if left.is_none_or(|l| k.0 > l.0 + 1.0) {
+                    left = Some(k);
+                }
+            }
+            match (near, left) {
+                (Some(k), _) => k.1,
+                // "Summary" lines up with the titles of "9.7" and "9.8", not below them.
+                (None, Some(k)) if k.2 && k.1 >= 2 && line.x0 - k.0 < line.size * 4.0 => k.1,
+                (None, Some(k)) => k.1 + 1,
+                (None, None) => 1,
+            }
+        };
+        outline.known.push((line.x0, depth, numbered > 0));
+        line.entry = Some(depth);
+        previous = Some(depth);
+    }
+    let extra = outline.known.len().saturating_sub(200);
+    outline.known.drain(..extra);
+    title.append(&mut out);
+    Some(title)
+}
+
+fn starts_with_word(text: &str, word: &str) -> bool {
+    text.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case(word))
+}
+
+/// How many parts the number before a title has: 2 for "4.2 Strassen's algorithm", 0 without one.
+fn section(text: &str) -> usize {
+    let start = text.trim_start_matches(|c: char| !c.is_alphanumeric());
+    let Some((word, _)) = start.split_once(char::is_whitespace) else { return 0 };
+    let mut parts = word.trim_end_matches('.').split('.');
+    let digits = |p: &str| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit());
+    let first = parts.next().unwrap_or_default();
+    let rest = parts.clone().count();
+    let letter = rest > 0 && first.len() == 1 && first.chars().all(|c| c.is_ascii_uppercase());
+    if (digits(first) || letter) && parts.all(digits) { rest + 1 } else { 0 }
+}
+
+/// Puts the rows of a contents page set in two columns in reading order. Larger rows, such as
+/// chapter names, run across both columns and end them.
+fn in_columns<'a>(table: Vec<Vec<&'a Line>>, join: &dyn Fn(&[&Line]) -> String) -> Vec<Vec<&'a Line>> {
+    let left = table.iter().map(|r| r[0].x0).fold(f64::INFINITY, f64::min);
+    let right = table.iter().flatten().map(|l| l.x1).fold(0.0, f64::max);
+    // A row that goes on after a page number holds two entries.
+    let starts: Vec<f64> = table
+        .iter()
+        .filter_map(|row| {
+            (1..row.len())
+                .find(|i| {
+                    row[*i].x0 > left + (right - left) * 0.35
+                        && row[*i].text.contains(char::is_alphabetic)
+                        && page_number(&join(&row[..*i])).is_some_and(|(_, n)| n > 0)
+                })
+                .map(|i| row[i].x0)
+        })
+        .collect();
+    if starts.len() < 4 {
+        return table;
+    }
+    let split = starts.into_iter().fold(f64::INFINITY, f64::min) - 2.0;
+    let mut sizes: HashMap<i32, usize> = HashMap::new();
+    table.iter().flatten().for_each(|l| *sizes.entry(half(l.size) as i32).or_default() += 1);
+    let usual = sizes.into_iter().max_by_key(|(size, n)| (*n, *size)).map_or(0, |(size, _)| size);
+    let (mut out, mut beside) = (vec![], vec![]);
+    // Long numbers such as "10.12" hang a little to the left.
+    let over = |l: &Line| l.x0 >= split - l.size * 1.5;
+    for row in table {
+        let text = join(&row);
+        let named = page_number(&text).is_none_or(|(t, _)| !t.contains(' '))
+            && (row[0].bold || starts_with_word(&text, "part") || starts_with_word(&text, "chapter"));
+        let larger = half(row[0].size) as i32 > usual;
+        if named || larger || row.iter().any(|l| !over(l) && l.x1 > split + 4.0) {
+            out.append(&mut beside);
+            out.push(row);
+            continue;
+        }
+        let (first, second): (Vec<&Line>, Vec<&Line>) = row.into_iter().partition(|l| !over(l));
+        if !first.is_empty() {
+            out.push(first);
+        }
+        if !second.is_empty() {
+            beside.push(second);
+        }
+    }
+    out.append(&mut beside);
+    out
 }
 
 fn placeholder(region: &Region, index: usize, metrics: &Metrics) -> Line {
@@ -412,6 +634,7 @@ fn placeholder(region: &Region, index: usize, metrics: &Metrics) -> Line {
         listing: false,
         region: Some(index),
         note: None,
+        entry: None,
     }
 }
 
@@ -985,6 +1208,15 @@ fn grid(lines: &[Line], inside: &[usize], rules: &[Area]) -> Option<Grid> {
     (out.len() >= 2 && filled * 10 >= out.len() * columns.len() * 6).then_some(Grid { rows: out, headers })
 }
 
+/// What a row of a page looks like when formulas are searched for.
+#[derive(Clone, Copy, PartialEq)]
+enum Row {
+    Text,
+    Formula,
+    /// Too little to tell: limits, signs, parts of fractions.
+    Loose,
+}
+
 /// Finds display formulas and numbered algorithms, one column at a time.
 fn formulas(scan: &mut PageScan<'_>, known: &mut Option<f64>, code: &mut [bool], out: &mut Vec<Region>) {
     let lines = scan.lines;
@@ -995,17 +1227,11 @@ fn formulas(scan: &mut PageScan<'_>, known: &mut Option<f64>, code: &mut [bool],
     for group in groups {
         let table = rows(lines, group);
         algorithms(scan, &table, code);
-        #[derive(Clone, Copy, PartialEq)]
-        enum Row {
-            Text,
-            Formula,
-            Loose,
-        }
-        let kinds: Vec<Row> = table
+        let mut kinds: Vec<Row> = table
             .iter()
             .map(|row| {
                 let blocked = row.iter().any(|i| code[*i] || lines[*i].code || scan.barrier(*i));
-                let captioned = row.iter().any(|i| label(&lines[*i].text).is_some());
+                let captioned = row.iter().any(|i| label(&lines[*i].text).is_some() || step(&lines[*i].text));
                 let (letters, visible) =
                     row.iter().map(|i| prose(&lines[*i])).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
                 let math = row.iter().flat_map(|i| &lines[*i].glyphs).filter(|g| g.style.math).count();
@@ -1031,6 +1257,18 @@ fn formulas(scan: &mut PageScan<'_>, known: &mut Option<f64>, code: &mut [bool],
             .filter(|i| scan.body[**i])
             .map(|i| lines[*i].x0)
             .fold(f64::INFINITY, f64::min);
+        let right =
+            table.iter().flatten().filter(|i| scan.body[**i]).map(|i| lines[*i].x1).fold(0.0, f64::max);
+        // A line that fills the column in one piece is part of a sentence, however many signs it has.
+        for (row, kind) in table.iter().zip(&mut kinds) {
+            if let [only] = row[..]
+                && lines[only].x0 < left + scan.size * 2.0
+                && lines[only].x1 > right - scan.size * 2.0
+            {
+                *kind = Row::Text;
+            }
+        }
+        worded(scan, &table, left, code, &mut kinds);
         let mut at = 0;
         while at < table.len() {
             if kinds[at] == Row::Text {
@@ -1061,7 +1299,9 @@ fn formulas(scan: &mut PageScan<'_>, known: &mut Option<f64>, code: &mut [bool],
                 start += 1;
             }
             let Some(mut area) = table[start..end].iter().map(extent).reduce(union) else { continue };
-            if !kinds[start..end].contains(&Row::Formula) {
+            // A sum may stand alone: "in the expression", then the sum on a line of its own.
+            let sum = table[start..end].iter().flatten().any(|i| lines[*i].text.contains(['∑', '∏', '∫']));
+            if !sum && !kinds[start..end].contains(&Row::Formula) {
                 continue;
             }
             // Brackets, limits and fractions float above and below the line they belong to, so
@@ -1076,8 +1316,10 @@ fn formulas(scan: &mut PageScan<'_>, known: &mut Option<f64>, code: &mut [bool],
             let indented = left.is_finite() && area[0] > left + scan.size * 0.9;
             // Tall symbols inside a sentence come loose from it, but keep its line spacing.
             // Fractions and matrices take more room than any line of text.
-            let room = if start == 0 || end == table.len() { 0.0 } else { y(end) - y(start - 1) };
-            let tall = room >= leading * 2.6;
+            let above = if start == 0 { y(start) - leading } else { y(start - 1) };
+            let below = if end == table.len() { y(end - 1) + leading } else { y(end) };
+            let room = below - above;
+            let tall = room >= leading * 2.6 && (end - start > 1 || height(&area) > scan.size * 1.8);
             let displayed = gap_above >= leading * 1.22 || (indented && gap_above >= leading * 1.1);
             if !tall && (!displayed || gap_below < leading * 0.95) {
                 continue;
@@ -1093,6 +1335,121 @@ fn formulas(scan: &mut PageScan<'_>, known: &mut Option<f64>, code: &mut [bool],
                 }
             }
             push(scan, Kind::Equation, area, &members, &[], None, out);
+        }
+    }
+}
+
+/// "2. If the ..." begins an item of a list.
+fn step(text: &str) -> bool {
+    let rest = text.trim_start().trim_start_matches(|c: char| c.is_ascii_digit());
+    let word = rest.strip_prefix(". ").filter(|_| rest.len() < text.trim_start().len());
+    word.is_some_and(|w| {
+        let mut chars = w.trim_start().chars();
+        chars.next().is_some_and(char::is_uppercase) && chars.next().is_some_and(char::is_lowercase)
+    })
+}
+
+/// Finds rows of display formulas that hold words, such as "1 if n is even" beside a brace or
+/// "= E[X] (by linearity of expectation)".
+fn worded(scan: &PageScan<'_>, table: &[Vec<usize>], left: f64, code: &[bool], kinds: &mut [Row]) {
+    const RELATIONS: [char; 9] = ['=', '≤', '≥', '<', '>', '≡', '≈', '≠', '∼'];
+    let lines = scan.lines;
+    let leading = scan.metrics.leading;
+    let right = table.iter().flatten().filter(|i| scan.body[**i]).map(|i| lines[*i].x1).fold(0.0, f64::max);
+    struct Info {
+        y: f64,
+        x0: f64,
+        x1: f64,
+        /// Only signs and short names stand before the first relation sign.
+        opens: bool,
+        /// Begins with a relation sign.
+        continues: bool,
+        /// One case of a definition by cases.
+        case: bool,
+        /// Headings, lists, captions and code are never formulas.
+        fixed: bool,
+    }
+    let info: Vec<Info> = table
+        .iter()
+        .map(|row| {
+            let mut row: Vec<&usize> = row.iter().collect();
+            row.sort_by(|a, b| lines[**a].x0.total_cmp(&lines[**b].x0));
+            let text = row.iter().map(|i| lines[**i].text.trim()).collect::<Vec<_>>().join(" ");
+            // Words, leaving out names with indexes such as "bij" and what stands in "Pr {...}".
+            let plain = |t: &str| {
+                let indexed = |w: &str| w.len() == 3 && w[1..].chars().all(|c| "ijkmnpqrst".contains(c));
+                let outside = t.split('{').enumerate().map(|(i, p)| match p.rsplit_once('}') {
+                    Some((_, after)) if i > 0 => after,
+                    _ => p,
+                });
+                outside.flat_map(|p| p.split(|c: char| !c.is_alphabetic())).any(|w| {
+                    w.chars().count() >= 3 && !indexed(w) && !FUNCTIONS.contains(&w.to_lowercase().as_str())
+                })
+            };
+            let before = text.find(RELATIONS).map(|at| &text[..at]);
+            let start = text.trim_start_matches(['{', ' ']);
+            let fixed = row.iter().any(|i| {
+                let l = &lines[**i];
+                code[**i]
+                    || l.code
+                    || l.region.is_some()
+                    || starts_with_bullet(&l.text)
+                    || label(&l.text).is_some()
+                    || scan.metrics.level(l).is_some()
+            });
+            let fixed = fixed || step(&text);
+            let first = row[0];
+            let head = lines[*first].glyphs.first().is_some_and(|g| g.style.math);
+            Info {
+                y: lines[*first].y,
+                x0: lines[*first].x0,
+                x1: row.iter().map(|i| lines[**i].x1).fold(0.0, f64::max),
+                opens: before.is_some_and(|b| !plain(b) && b.chars().count() <= 40),
+                continues: text.starts_with(RELATIONS) || text.starts_with("+ "),
+                case: (text.contains("if ") || text.contains("otherwise"))
+                    && (head || start.starts_with(|c: char| c.is_ascii_digit() || "−-∞".contains(c)))
+                    && text.chars().count() <= 90,
+                fixed,
+            }
+        })
+        .collect();
+    // Rows that could be formulas count as such for each other, then need a real one beside them.
+    let inset = |row: &Info| row.x0 > left + scan.size * 1.5;
+    let likely = |row: &Info| !row.fixed && inset(row) && (row.case || row.continues);
+    for _ in 0..3 {
+        for (i, row) in info.iter().enumerate() {
+            if row.fixed || kinds[i] != Row::Text {
+                continue;
+            }
+            // Limits of sums stand between the rows they belong to.
+            let above = (0..i).rev().find(|n| kinds[*n] != Row::Loose);
+            let below = (i + 1..info.len()).find(|n| kinds[*n] != Row::Loose);
+            let gap = |n: usize| (row.y - info[n].y).abs();
+            let formula = |n: usize| kinds[n] == Row::Formula;
+            let beside =
+                |n: Option<usize>, reach: f64| n.is_some_and(|n| formula(n) && gap(n) < leading * reach);
+            let apart = |n: Option<usize>| n.is_none_or(|n| formula(n) || gap(n) >= leading * 1.22);
+            // Cases stand together: "1 if ..." above "0 otherwise".
+            let short = |row: &Info| row.x1 < right - scan.size * 2.0;
+            let pair = |n: Option<usize>| {
+                n.is_some_and(|n| info[n].case && !info[n].fixed && short(&info[n]) && gap(n) < leading * 1.7)
+            };
+            let case = row.case
+                && (inset(row) || (row.opens && short(row)))
+                && (beside(above, 1.7)
+                    || beside(below, 1.7)
+                    || (short(row)
+                        && (pair(i.checked_sub(1)) || pair(Some(i + 1).filter(|n| *n < info.len())))));
+            let next = row.continues && (inset(row) || apart(above)) && beside(above, 3.5);
+            // The rest of a paragraph follows closely and fills its lines.
+            let alone = row.opens
+                && !row.continues
+                && above.is_none_or(|n| gap(n) >= leading * 1.22)
+                && (apart(below) || below.is_some_and(|n| likely(&info[n])))
+                && (row.x1 < right - scan.size * 2.0 || beside(below, 2.2));
+            if case || next || alone {
+                kinds[i] = Row::Formula;
+            }
         }
     }
 }

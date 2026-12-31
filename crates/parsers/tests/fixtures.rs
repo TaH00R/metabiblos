@@ -287,3 +287,60 @@ fn running_out_of_time_costs_pictures_not_the_book() {
     assert!(codes(&book).contains(&"PDF_PICTURES_INCOMPLETE") && book.assets.is_empty());
     assert!(serde_json::to_string(&book).unwrap().contains("every keeper of a well-made tower"));
 }
+
+#[test]
+fn textbook_contents_last_lines_and_worded_formulas() {
+    let out = run("textbook.pdf").unwrap();
+    assert_eq!(out.book.metadata.title, "Lamps and Bells");
+    // Two columns become one list, a level per chapter, and rows lead to their sections.
+    let contents = serde_json::to_value(&out.book.chapters[0].blocks).unwrap();
+    let lists: Vec<_> = contents.as_array().unwrap().iter().filter(|b| b["type"] == "list").collect();
+    assert_eq!(lists.len(), 1);
+    let rows: Vec<String> = lists[0]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|item| item["blocks"].as_array().unwrap().clone())
+        .flat_map(|b| match b["items"].as_array() {
+            Some(items) => items.iter().map(|i| i["blocks"][0].clone()).collect(),
+            None => vec![b],
+        })
+        .map(|b| b["inlines"].to_string())
+        .collect();
+    let order = [
+        "Chapter 1",
+        "1.1",
+        "1.2",
+        "1.3",
+        "1.4",
+        "1.5",
+        "Exercises",
+        "Chapter 2",
+        "2.1",
+        "2.2",
+        "2.3",
+        "2.4",
+        "2.5",
+        "Exercises",
+    ];
+    assert_eq!(rows.len(), order.len(), "{rows:#?}");
+    for (row, start) in rows.iter().zip(order) {
+        assert!(row.contains(&format!("\"{start}")), "{start} is not in {row}");
+    }
+    assert!(rows[1].contains("\"link\"") && rows[4].contains("\"link\""), "{rows:#?}");
+    // The last line of a page is text even if it names the page's number. The running head is not.
+    let text = serde_json::to_string(&out.book.chapters).unwrap();
+    assert_eq!(text.matches("within a given line the").count(), 8);
+    assert!(!text.contains("Lamps and Bells  "));
+    // A formula with words stays whole.
+    let mut formulas = vec![];
+    for chapter in &out.book.chapters {
+        walk_blocks(&chapter.blocks, &mut |b| {
+            if let BlockKind::Equation { alt: Some(alt), .. } = &b.kind {
+                formulas.push(alt.clone());
+            }
+        });
+    }
+    assert_eq!(formulas.len(), 1, "{formulas:?}");
+    assert!(formulas[0].contains("if the hour") && formulas[0].contains("otherwise"));
+}

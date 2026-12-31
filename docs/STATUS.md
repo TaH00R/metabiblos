@@ -44,11 +44,11 @@ Compared with Poppler's `pdftotext`, which is a reference and not the truth. "Or
 | Book | Pages | Words: before, text only, now | Order: before, text only, now | Pictures | Formulas | Tables | Chapters |
 |---|---|---|---|---|---|---|---|
 | Programming manual printed from Chrome | 721 | 92.9, 93.4, 93.4% | 88.4, 91.7, 91.4% | 112 | 1 | 3 | 111 |
-| Operating systems textbook | 1,273 | 98.4, 98.8, 98.3% | 94.1, 95.7, 94.1% | 344 | 31 | 30 | 44 |
-| Machine learning textbook | 279 | 88.6, 98.1, 97.8% | 82.2, 94.7, 91.9% | 153 | 60 | 0 | 14 |
-| Algorithms textbook with much math | 1,313 | 87.7, 95.1, 91.4% | 68.2, 84.8, 71.2% | 239 | 1,565 | 4 | 52 |
+| Operating systems textbook | 1,273 | 98.4, 98.8, 98.4% | 94.1, 95.7, 94.3% | 346 | 29 | 30 | 44 |
+| Machine learning textbook | 279 | 88.6, 98.1, 97.8% | 82.2, 94.7, 91.9% | 153 | 58 | 0 | 14 |
+| Algorithms textbook with much math | 1,313 | 87.7, 95.1, 91.5% | 68.2, 84.8, 71.3% | 239 | 1,477 | 4 | 52 |
 
-The last step lowers the scores slightly, and for the algorithms book clearly. Letters inside pictures and formulas are now stored as descriptions in a different order, and small capitals and ligatures are joined into whole words where the reference splits them. A list of the missing words showed page headers and formula fragments, not lost sentences. About 45 pages of these books were also compared by eye with the original. Import takes 2 to 10 seconds per book.
+The last step lowers the scores slightly, and for the algorithms book clearly. Letters inside pictures and formulas are now stored as descriptions in a different order, and small capitals and ligatures are joined into whole words where the reference splits them. An earlier version of this page said that no sentences were lost. That was wrong: a last line of a page that happened to name the page's number was taken for a footer. This is fixed. A line-by-line check now finds no missing sentence in these four books, only page headers and formulas whose letters `pdftotext` itself cannot name. About 45 pages of these books were also compared by eye with the original. Import takes 2 to 10 seconds per book.
 
 pdf.js test collection, 1,136 files that broke other readers, 370 of which contain text:
 
