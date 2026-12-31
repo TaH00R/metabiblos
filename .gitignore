@@ -2,6 +2,8 @@
 node_modules/
 dist/
 *.mbb/
+# Books saved by versions that had a library. Often copyrighted, so never commit them.
+.metabiblos/
 test-results/
 playwright-report/
 *.tsbuildinfo
