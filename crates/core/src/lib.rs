@@ -13,7 +13,7 @@ use std::{
 };
 
 use metabiblos_model::{Asset, Book, extension_for, validate};
-use metabiblos_parsers::{AssetResolver, Limits, MAX_THREADS, ParseError, ParseRequest, parse};
+use metabiblos_parsers::{AssetResolver, Limits, ParseError, ParseRequest, parse};
 use serde::{Deserialize, Serialize};
 
 /// First argument that turns the `metabiblos` executable into a worker.
@@ -257,7 +257,7 @@ fn restrict(memory: u64, seconds: u64) -> Result<(), ParseError> {
         };
         set(Resource::As, memory)?;
         // Counted over all threads, so that using several does not shorten the time allowed.
-        set(Resource::Cpu, seconds.saturating_mul(MAX_THREADS as u64))?;
+        set(Resource::Cpu, seconds.saturating_mul(metabiblos_parsers::MAX_THREADS as u64))?;
         set(Resource::Fsize, 300 << 20)?;
         set(Resource::Core, 0)?;
         drop_network();

@@ -60,10 +60,9 @@ impl Session {
             }
         }
         let root = parent.join(format!("{PREFIX}{}", new_id()));
-        let mut builder = fs::DirBuilder::new();
+        fs::create_dir(&root)?;
         #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-        builder.create(&root)?;
+        fs::set_permissions(&root, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
         let lock = fs::File::create(root.join(".lock"))?;
         lock.lock()?;
         fs::create_dir(root.join("exports"))?;
