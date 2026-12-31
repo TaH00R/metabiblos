@@ -37,6 +37,7 @@ pub(crate) fn router(app: Shared) -> Router {
         .route("/api/v1/imports", post(create_import).layer(DefaultBodyLimit::max(upload)))
         .route("/api/v1/jobs/{id}", get(job))
         .route("/api/v1/jobs/{id}/cancel", post(cancel_job))
+        .route("/api/v1/projects", get(projects))
         .route("/api/v1/projects/{id}", get(project))
         .route(
             "/api/v1/projects/{id}/document",
@@ -160,6 +161,13 @@ async fn job(State(app): State<Shared>, Path(id): Path<String>) -> ApiResult {
 async fn cancel_job(State(app): State<Shared>, Path(id): Path<String>) -> ApiResult {
     let job = app.jobs.cancel(&id).ok_or_else(ApiError::not_found)?;
     Ok((StatusCode::ACCEPTED, Json(job)).into_response())
+}
+
+/// The books open right now. Nothing is remembered after the server stops.
+async fn projects(State(app): State<Shared>) -> ApiResult {
+    let open: Vec<_> =
+        app.session.list().into_iter().map(|(id, title)| json!({"id": id, "title": title})).collect();
+    Ok(Json(json!({"projects": open})).into_response())
 }
 
 async fn project(State(app): State<Shared>, Path(id): Path<String>) -> ApiResult {

@@ -297,6 +297,26 @@ fn write_book(book: &Book, default: &Theme, output: &OutputArgs, read: &AssetRea
     Ok(())
 }
 
+/// Resolves on Ctrl+C and, on Unix, when asked to stop or when the terminal closes, so that open books
+/// are always deleted.
+async fn stop_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let (Ok(mut stop), Ok(mut closed)) =
+            (signal(SignalKind::terminate()), signal(SignalKind::hangup()))
+        {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = stop.recv() => {}
+                _ = closed.recv() => {}
+            }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
+}
+
 fn serve(bind: SocketAddr, studio: Option<PathBuf>, limits: &LimitArgs) -> Result<(), Failure> {
     let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("studio")));
     let studio_dir = studio
@@ -321,9 +341,7 @@ fn serve(bind: SocketAddr, studio: Option<PathBuf>, limits: &LimitArgs) -> Resul
             "METABIBLOS Studio is running. Open this private link:\n\n  http://{address}/?key={token}\n\nBooks stay open until you press Ctrl+C. Download what you want to keep."
         );
     };
-    let result = runtime.block_on(metabiblos_server::serve(config, ready, async {
-        let _ = tokio::signal::ctrl_c().await;
-    }));
+    let result = runtime.block_on(metabiblos_server::serve(config, ready, stop_signal()));
     runtime.shutdown_timeout(Duration::from_secs(3));
     result.map_err(|e| Failure(PROCESSING, e))
 }

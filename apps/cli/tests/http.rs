@@ -204,12 +204,30 @@ fn whole_workflow_and_nothing_kept() {
     let crossed = format!("/api/v1/projects/{other}/assets/{}", book.assets[0].id);
     assert_eq!(server.get(&crossed).status, 404, "assets do not leak between books");
     assert_eq!(open_folders(data.path()), 2);
+    let listed = server.get("/api/v1/projects").json();
+    assert_eq!(listed["projects"][1], json!({"id": id, "title": "Renamed"}));
 
     // Nothing outlives the server: the next one removes what a killed one left.
     drop(server);
     let server = start(data.path());
     assert_eq!(server.get(&base).error(), (404, "BOOK_CLOSED".into()));
     assert_eq!(open_folders(data.path()), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_stop_request_deletes_open_books() {
+    for signal in ["-TERM", "-HUP", "-INT"] {
+        let data = tempfile::tempdir().unwrap();
+        let mut server = start(data.path());
+        server.import("sample.md");
+        assert_eq!(open_folders(data.path()), 1);
+        assert!(
+            Command::new("kill").args([signal, &server.child.id().to_string()]).status().unwrap().success()
+        );
+        assert!(server.child.wait().unwrap().success(), "{signal}");
+        assert_eq!(std::fs::read_dir(data.path()).unwrap().count(), 0, "{signal}");
+    }
 }
 
 #[test]

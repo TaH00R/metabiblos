@@ -25,11 +25,14 @@ const size = (bytes: number) =>
 export function Home() {
   const [upload, setUpload] = useState<Upload>({ state: "idle" });
   const [dragging, setDragging] = useState(false);
+  const [open, setOpen] = useState<{ id: string; title: string }[]>([]);
   const picker = useRef<HTMLInputElement>(null);
   const abort = useRef<AbortController | null>(null);
 
   useEffect(() => {
     document.title = "METABIBLOS";
+    // Converting works without this list, so a failure is not worth a message.
+    api.open().then(setOpen, () => undefined);
   }, []);
 
   const start = async (file: File) => {
@@ -126,6 +129,19 @@ export function Home() {
             </>
           )}
         </section>
+        {open.length > 0 && (
+          <section aria-labelledby="open-books">
+            <h2 id="open-books">Open now</h2>
+            <p className="quiet">These stay open until METABIBLOS stops.</p>
+            <ul className="open-books">
+              {open.map((b) => (
+                <li key={b.id}>
+                  <a href={`#/book/${b.id}/edit`}>{b.title || "Untitled"}</a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </main>
     </div>
   );

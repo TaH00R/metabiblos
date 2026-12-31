@@ -106,6 +106,14 @@ impl Session {
         Ok(open.clone())
     }
 
+    /// ID and title of the open books, the last used first.
+    pub fn list(&self) -> Vec<(String, String)> {
+        let books = lock(&self.books);
+        let mut open: Vec<_> = books.open.iter().collect();
+        open.sort_by_key(|(_, (used, _))| std::cmp::Reverse(*used));
+        open.into_iter().map(|(id, (_, open))| (id.clone(), open.book.metadata.title.clone())).collect()
+    }
+
     /// Changes a book if `expected` is still its revision. Whatever is `None` stays as it is.
     pub fn change(
         &self,
@@ -211,6 +219,8 @@ mod tests {
         assert_eq!(open(&session, "one more").1, [ids[1].clone()]);
         assert!(session.get(&ids[0]).is_ok() && session.get(&ids[1]).is_err());
         assert!(!session.folder(&ids[1]).exists());
+        let listed = session.list();
+        assert_eq!((listed.len(), &listed[0].0, listed[1].1.as_str()), (KEEP_BOOKS, &ids[0], "one more"));
     }
 
     #[test]

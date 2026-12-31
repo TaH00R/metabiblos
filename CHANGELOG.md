@@ -36,6 +36,8 @@ Follows Keep a Changelog-style sections; dates are used only for releases.
 - The library: the list of saved books, its database, revision history, and the `--data-dir` option. Folders made by earlier versions are left alone; `metabiblos export <data folder>/projects/<id>` still reads them.
 
 ### Fixed
+- The start screen lists the books that are open, so "New book" no longer loses the way back.
+- On Linux and macOS, stopping the Studio with a stop signal or by closing its terminal deletes open books, as Ctrl+C already did.
 - Books exported as a single file from a Windows checkout had no styles and no working controls.
 - A PDF with too many pictures to draw in time failed. It now imports without some of them, as intended.
 - The theme preview no longer resizes itself endlessly when its pane is narrower than the chosen page size.

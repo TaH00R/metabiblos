@@ -42,6 +42,8 @@ button.primary { background: var(--accent); color: var(--on-accent); border-colo
 .drop { border: 2px dashed var(--line); border-radius: 0.5rem; padding: 2rem; margin-bottom: 2.5rem; background: var(--sheet); }
 .drop.over { border-color: var(--accent); }
 .drop p { margin: 0.8rem 0 0; max-width: 60ch; }
+.open-books { list-style: none; margin: 0.8rem 0 0; padding: 0; }
+.open-books a { display: block; padding: 0.7rem 0; border-top: 1px solid var(--line); font-family: var(--serif); font-size: 1.1rem; overflow-wrap: anywhere; }
 .progress progress { width: 100%; margin: 0.8rem 0; accent-color: var(--accent); }
 
 /* Workspace */

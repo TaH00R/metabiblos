@@ -9,6 +9,7 @@ JSON UTF-8, snake_case endpoint segments and camelCase JSON; stable version pref
 | POST /api/v1/imports | multipart file + options; 202 job ID |
 | GET /api/v1/jobs/{id} | state, phase, progress, diagnostics, result |
 | POST /api/v1/jobs/{id}/cancel | cancel idempotently |
+| GET /api/v1/projects | ID and title of the open books, last used first |
 | GET /api/v1/projects/{id} | title, theme and current revision |
 | GET /api/v1/projects/{id}/document | MDM snapshot plus ETag |
 | PUT /api/v1/projects/{id}/document | validated full snapshot, If-Match mandatory |

@@ -48,6 +48,8 @@ export interface PreviewStyle {
 }
 
 export const api = {
+  /** The books open right now, the last used first. */
+  open: async () => (await get<{ projects: { id: string; title: string }[] }>("/projects")).projects,
   project: (id: string) => get<{ id: string; title: string; revision: string; theme: Theme }>(`/projects/${id}`),
   async document(id: string): Promise<{ book: Book; revision: string }> {
     const response = await request("GET", `/projects/${id}/document`);

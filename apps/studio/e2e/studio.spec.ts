@@ -163,7 +163,9 @@ test("read in the Studio: chapters, pictures and place are kept", async ({ page,
   // The same place, size and mode come back.
   await page.getByRole("link", { name: "New book" }).click();
   await expect(page.getByRole("button", { name: "Convert a book" })).toBeVisible();
-  await page.goBack();
+  await expectAccessible(page);
+  await page.getByRole("link", { name: "Light and Sound" }).click();
+  await page.getByRole("link", { name: "Read", exact: true }).click();
   await page.reload();
   await expect(book.locator("body")).toHaveClass(/paged/);
   expect(await shown()).toBe(title);
