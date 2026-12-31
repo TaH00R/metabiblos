@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="referrer" content="no-referrer">
+    <meta name="description" content="Turn a book into a web page you can read anywhere. Your file never leaves your computer.">
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="style.css">
+    <title>METABIBLOS: book to HTML</title>
+  </head>
+  <body>
+    <main id="start">
+      <h1>METABIBLOS</h1>
+      <p class="lead">Turn a book into a web page you can read on any device, offline.</p>
+      <label id="drop" for="file">
+        <strong>Choose a book, or drop it here</strong>
+        <span class="quiet">PDF, EPUB, Markdown or plain text, up to 200 MB</span>
+        <input id="file" type="file" accept=".pdf,.epub,.md,.markdown,.txt">
+      </label>
+      <p id="error" class="error" role="alert" hidden></p>
+      <ul class="quiet">
+        <li><strong>Your book stays on your computer.</strong> This page does the work itself and uploads nothing.</li>
+        <li>Nothing is saved here. Download the result before you close the tab.</li>
+        <li>Scanned books and files with copy protection cannot be converted.</li>
+        <li>Use it for books you have the right to use.</li>
+      </ul>
+      <footer class="quiet"><a href="https://github.com/TaH00R/metabiblos" rel="noreferrer">Source code</a> · <a href="licenses.txt">Licenses</a></footer>
+      <noscript>This page needs JavaScript to convert books.</noscript>
+    </main>
+
+    <main id="working" hidden>
+      <h1 id="working-name"></h1>
+      <progress id="progress" max="1" aria-label="Conversion"></progress>
+      <p id="phase" role="status"></p>
+      <button id="cancel" type="button">Cancel</button>
+    </main>
+
+    <main id="book" hidden>
+      <header>
+        <h1 id="title"></h1>
+        <label>Theme <select id="theme"></select></label>
+        <button id="html" type="button" class="primary">Download page</button>
+        <button id="site" type="button">Download site (ZIP)</button>
+        <button id="again" type="button">New book</button>
+        <span id="note" class="quiet" role="status"></span>
+      </header>
+      <details id="checks" hidden><summary></summary><ul></ul></details>
+      <iframe id="reader" title="Book" sandbox="allow-scripts"></iframe>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

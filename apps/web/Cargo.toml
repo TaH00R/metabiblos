@@ -1,0 +1,27 @@
+[package]
+name = "metabiblos-web"
+description = "The converter as WebAssembly, for a website where books never leave the visitor's computer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+metabiblos-model.workspace = true
+metabiblos-parsers.workspace = true
+metabiblos-renderer.workspace = true
+js-sys.workspace = true
+serde_json.workspace = true
+# Random numbers and the date come from the browser.
+time = { workspace = true, features = ["wasm-bindgen"] }
+uuid = { workspace = true, features = ["js"] }
+wasm-bindgen.workspace = true

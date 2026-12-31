@@ -4,8 +4,9 @@ use std::{
     collections::BTreeMap,
     io::Cursor,
     panic::{AssertUnwindSafe, catch_unwind},
-    time::Instant,
 };
+
+use web_time::Instant;
 
 use hayro::{
     RenderCache, RenderSettings,

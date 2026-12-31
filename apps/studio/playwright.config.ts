@@ -12,7 +12,7 @@ export default defineConfig({
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     // The Studio is exercised in one engine; exported books must open in all of them.
-    { name: "firefox", testMatch: /export/, use: { ...devices["Desktop Firefox"] } },
+    { name: "firefox", testMatch: /export|web/, use: { ...devices["Desktop Firefox"] } },
     // Playwright's WebKit needs system libraries that only some distributions have.
     ...(process.env.E2E_WEBKIT ? [{ name: "webkit", testMatch: /export/, use: { ...devices["Desktop Safari"] } }] : []),
   ],

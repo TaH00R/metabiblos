@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <!-- Holds the book in a sandbox of its own. The book's page adds a stricter policy that names its scripts. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+    <title>Book</title>
+  </head>
+  <body>
+    <script>
+      addEventListener("message", function (e) {
+        if (e.source !== parent || !e.data || typeof e.data.page !== "string") return;
+        document.open();
+        document.write(e.data.page);
+        document.close();
+      });
+      parent.postMessage({ mbb: "empty" }, "*");
+    </script>
+  </body>
+</html>

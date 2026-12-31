@@ -25,5 +25,6 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 unicode-normalization.workspace = true
+web-time.workspace = true
 zip.workspace = true
 ego-tree = "0.11"

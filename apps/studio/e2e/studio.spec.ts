@@ -153,11 +153,11 @@ test("read in the Studio: chapters, pictures and place are kept", async ({ page,
   // Pictures load inside the sandbox.
   const picture = book.locator("figure img").first();
   await picture.scrollIntoViewIfNeeded();
-  await expect.poll(() => picture.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(50);
+  await expect.poll(() => picture.evaluate((i: HTMLImageElement) => (i.src.startsWith("blob:") ? i.naturalWidth : 0))).toBeGreaterThan(50);
   await page.getByRole("link", { name: "Design", exact: true }).click();
   const designed = page.frameLocator('iframe[title="Book preview"]').locator("figure img").first();
   await designed.scrollIntoViewIfNeeded();
-  await expect.poll(() => designed.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(50);
+  await expect.poll(() => designed.evaluate((i: HTMLImageElement) => (i.src.startsWith("blob:") ? i.naturalWidth : 0))).toBeGreaterThan(50);
   expect(asked).toEqual([]);
   await page.getByRole("link", { name: "Read", exact: true }).click();
 
