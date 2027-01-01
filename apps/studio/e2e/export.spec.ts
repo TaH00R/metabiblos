@@ -146,10 +146,13 @@ test("reader keyboard, settings and remembered place", async ({ page, tmp }) => 
   await page.keyboard.press("Escape");
   await page.evaluate(() => scrollTo(0, 600));
   await page.waitForTimeout(500);
-  await page.goto("about:blank");
-  await page.goto(url);
-  expect(await size()).toBeGreaterThan(before);
-  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(400);
+  // Opened again at once, Chromium sometimes shows a page its storage as it was before the last visit.
+  await expect(async () => {
+    await page.goto("about:blank");
+    await page.goto(url);
+    expect(await size()).toBeGreaterThan(before);
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(400);
+  }).toPass({ timeout: 15_000 });
 });
 
 test("all themes are accessible and reflow, including at 320px", async ({ page, tmp, browserName }) => {

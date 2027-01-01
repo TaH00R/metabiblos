@@ -32,6 +32,21 @@ test("canceling a conversion returns to the start", async ({ page, studio }) => 
   await importBook(page, "sample.txt");
 });
 
+test("canceling works while the converter is still loading", async ({ page, studio }) => {
+  expect(studio.web).toBe(true);
+  let arrive = () => {};
+  const gate = new Promise<void>((done) => (arrive = done));
+  await page.route(/\.wasm$/, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.getByLabel("Book file").setInputFiles(fixture("sample.txt"));
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("button", { name: "Convert a book" })).toBeVisible();
+  arrive();
+  await importBook(page, "sample.txt");
+});
+
 test("leaving asks first when there are changes that were not downloaded", async ({ page, studio }) => {
   expect(studio.web).toBe(true);
   let asked = 0;

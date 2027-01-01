@@ -37,13 +37,19 @@ export class Engine {
   #waiting = new Map<number, Waiting>();
   #count = 0;
 
-  async ask<T>(question: Question, progress?: (phase: string, fraction: number) => void): Promise<T> {
-    const module = await converter();
-    const worker = this.#worker ?? this.#start(module);
+  ask<T>(question: Question, progress?: (phase: string, fraction: number) => void): Promise<T> {
     return new Promise<T>((done, fail) => {
       const id = ++this.#count;
+      // Waiting begins before the converter is there, so that `stop` ends this as well.
       this.#waiting.set(id, { done: done as (value: unknown) => void, fail, ...(progress ? { progress } : {}) });
-      worker.postMessage({ id, question });
+      converter()
+        .then((module) => {
+          if (this.#waiting.has(id)) (this.#worker ?? this.#start(module)).postMessage({ id, question });
+        })
+        .catch((e: unknown) => {
+          this.#waiting.delete(id);
+          fail(e as Error);
+        });
     });
   }
 

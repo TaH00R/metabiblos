@@ -17,7 +17,7 @@ const PHASES: Record<string, string> = {
 
 type Upload =
   | { state: "idle" }
-  | { state: "busy"; file: File; phase: string; progress: number; job: string | null }
+  | { state: "busy"; file: File; phase: string; progress: number }
   | { state: "failed"; file: File; message: string };
 
 const size = (bytes: number) =>
@@ -31,6 +31,8 @@ export function Home() {
   const [open, setOpen] = useState<{ id: string; title: string }[]>([]);
   const picker = useRef<HTMLInputElement>(null);
   const abort = useRef<AbortController | null>(null);
+  // Not part of the state: a click may come before the next time the screen is drawn.
+  const job = useRef<string | null>(null);
 
   useEffect(() => {
     document.title = "Metabiblos";
@@ -41,18 +43,20 @@ export function Home() {
   const start = async (file: File) => {
     const controller = new AbortController();
     abort.current = controller;
-    setUpload({ state: "busy", file, phase: here ? "Loading the converter" : "Uploading", progress: 0, job: null });
+    job.current = null;
+    setUpload({ state: "busy", file, phase: here ? "Loading the converter" : "Uploading", progress: 0 });
     try {
       const id = await api.upload(file, controller.signal);
-      const job = await api.follow(id, (j: Job) =>
-        setUpload({ state: "busy", file, phase: PHASES[j.phase] ?? j.phase, progress: j.progress, job: id }),
+      job.current = id;
+      const ended = await api.follow(id, (j: Job) =>
+        setUpload({ state: "busy", file, phase: PHASES[j.phase] ?? j.phase, progress: j.progress }),
       );
-      if (job.state === "succeeded" && job.projectId) {
-        location.hash = `#/book/${job.projectId}/edit`;
+      if (ended.state === "succeeded" && ended.projectId) {
+        location.hash = `#/book/${ended.projectId}/edit`;
         return;
       }
-      if (job.state === "canceled") setUpload({ state: "idle" });
-      else setUpload({ state: "failed", file, message: job.error?.message ?? "The conversion failed." });
+      if (ended.state === "canceled") setUpload({ state: "idle" });
+      else setUpload({ state: "failed", file, message: ended.error?.message ?? "The conversion failed." });
     } catch (e) {
       if (controller.signal.aborted) setUpload({ state: "idle" });
       else setUpload({ state: "failed", file, message: (e as Error).message });
@@ -61,7 +65,7 @@ export function Home() {
 
   const cancel = () => {
     if (upload.state !== "busy") return;
-    if (upload.job) void api.cancel(upload.job).catch(() => undefined);
+    if (job.current) void api.cancel(job.current).catch(() => undefined);
     else abort.current?.abort();
   };
 
