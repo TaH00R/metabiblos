@@ -38,6 +38,7 @@ Follows Keep a Changelog-style sections; dates are used only for releases.
 - The library: the list of saved books, its database, revision history, and the `--data-dir` option. Folders made by earlier versions are left alone; `metabiblos export <data folder>/projects/<id>` still reads them.
 
 ### Fixed
+- Cancel was ignored on the website while the converter was still being downloaded.
 - The text version of PDF formulas, for search and screen readers, keeps matrices, fractions, roots, limits and scripts in order. It was scrambled.
 - Formulas in the Edit tab no longer stand in white boxes on a dark screen.
 - Pictures show in the Read and Design tabs in Brave, which blocked them.
